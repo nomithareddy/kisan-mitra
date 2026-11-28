@@ -58,6 +58,7 @@ class AdvisorTests(unittest.TestCase):
         answer, state = advise(state, "నేల పొడిగా ఉంది", "te")
         self.assertEqual(answer["kind"], "guidance")
         self.assertEqual(state["soil"], "dry")
+        self.assertIn("చల్లని సమయంలో", answer["text"])
         self.assertEqual(state["crop"], "rice")
 
     def test_telugu_brown_colour_does_not_imply_wheat(self):
@@ -67,6 +68,13 @@ class AdvisorTests(unittest.TestCase):
         self.assertEqual(state["pending"], "crop")
         _, state = advise({}, "గోధుమ పంటపై గోధుమరంగు మచ్చలు", "te")
         self.assertEqual(state["crop"], "wheat")
+
+    def test_provides_guidance_after_resolving_missing_crop(self):
+        _, state = advise({}, "ఆకులపై గోధుమ రంగు మచ్చలు ఉన్నాయి", "te")
+        answer, state = advise(state, "ఇది వరి పంట", "te")
+        self.assertEqual(state["crop"], "rice")
+        self.assertEqual(answer["kind"], "guidance")
+        self.assertIn("అగ్గి తెగులు", answer["text"])
 
     def test_no_inference_from_negated_pest(self):
         _, state = advise({}, "My tomato has spots, but no insects", "en")

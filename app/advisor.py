@@ -163,6 +163,8 @@ def advise(previous, original, language, evidence=None, topic=None):
 
     if topic:
         intent = topic
+    elif pending == "soil" and intent == "soil" and matches(text, SOIL):
+        intent = "water"
     elif spoken_symptoms and intent not in {"market", "weather", "scheme"}:
         intent = "crop"
     elif not intent and (pending or not text or not crops):
@@ -219,7 +221,7 @@ def advise(previous, original, language, evidence=None, topic=None):
         result, state = ask("crop", "crop_question")
     elif not state.get("symptoms") and not (state.get("visual") or state.get("reported_symptoms")):
         result, state = ask("symptoms", "symptom_question")
-    elif not state.get("duration") and not state.get("requested_duration"):
+    elif pending not in {"crop", "symptoms"} and not (state.get("duration") or state.get("requested_duration")):
         state["requested_duration"] = True
         result, state = ask("duration", "duration_question")
     else:

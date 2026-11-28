@@ -25,7 +25,7 @@ The reduced local run uses browser speech where available. The Docker startup in
 ## Try the judge demo
 
 1. Open the language menu and select English, తెలుగు, or हिन्दी. Listen to the greeting.
-2. Tap the microphone, speak, and tap it again to finish. Try “My rice leaves have brown spots,” “వరి ఆకులపై గోధుమ రంగు మచ్చలు ఉన్నాయి,” or “धान की पत्तियों पर भूरे धब्बे हैं।”
+2. Tap the microphone, speak, and tap it again to finish. Try “My rice leaves have brown spots,” “వరి ఆకులపై గోధుమ రంగు మచ్చలు ఉన్నాయి,” or “मेरे खेत में धान की फसल है। पत्तियों पर काले धब्बे हैं।”
 3. Answer the spoken follow-up. Try “It started three days ago,” “మూడు రోజులుగా ఈ సమస్య ఉంది,” or “यह समस्या तीन दिन पहले शुरू हुई।”
 4. Tap **Show your crop** to take a photo, record a short video, or select a file. The app reports a limited observation from the media and keeps the preview with the conversation.
 5. Ask about irrigation for the same crop or reopen the conversation from **Conversations**. Use the speaker control to replay a response.
