@@ -12,6 +12,8 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .language_id import SpokenLanguageDetector
+
 Image.MAX_IMAGE_PIXELS = 24_000_000
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
@@ -120,7 +122,12 @@ def inspect(data, kind):
 
 
 class LocalSpeech:
-    def transcribe(self, data, language):
+    def __init__(self, languages):
+        self.languages = frozenset(languages)
+        directory = os.environ.get("FARM_LANGUAGE_DATA")
+        self.detector = SpokenLanguageDetector(directory, languages) if directory else None
+
+    def transcribe(self, data, language, fallback="en"):
         if not capabilities()["transcribe"]:
             raise MediaError("unavailable")
         if not HEAVY_JOBS.acquire(blocking=False):
@@ -137,6 +144,10 @@ class LocalSpeech:
                     samples = array("h", wav_file.readframes(wav_file.getnframes()))
                 if len(samples) < 2500 or max(map(abs, samples)) < 180:
                     return {"text": "", "language": None, "provider": "local"}
+                if language == "auto" and self.detector:
+                    language = self.detector.detect(samples) or fallback
+                    if language not in self.languages:
+                        return {"text": "", "language": language, "provider": "local"}
                 # Whisper uses 50 encoder steps a second. Leave context for trailing silence
                 # without running a full 30-second window on every short reply.
                 minimum_context = 384 if language == "en" else 768
@@ -146,7 +157,8 @@ class LocalSpeech:
                 prefix = Path(temp) / "transcript"
                 run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
                      "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
-                     "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint], timeout=90)
+                     "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint],
+                    timeout=90)
                 result = json.loads(prefix.with_suffix(".json").read_text())
                 text = " ".join(part["text"].strip() for part in result.get("transcription", []))
                 if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):

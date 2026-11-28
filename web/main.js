@@ -26,13 +26,15 @@ const supported = new Set(Object.keys(copy));
 const state = {
   lang: supported.has(local.get("km-language")) ? local.get("km-language") : "en",
   provider: local.get("km-provider"),
-  automatic: local.get("km-auto") === "true",
+  automatic: local.get("km-auto") !== "false",
+  replyLanguage: null,
   view: "home", chat: null, previous: [], modal: null, typing: false, draft: "",
   busy: null, recording: false, preparing: false, speaking: false, interim: "", error: "",
 };
 let gesture = 0;
 let lastSpoken = null;
 const t = key => copy[state.lang][key] || key;
+const conversationLanguage = () => state.replyLanguage ?? state.lang;
 const language = code => languages.find(item => item[0] === code);
 let languages = [
   ["en", "English", "en-IN", "en-gb", true],
@@ -315,6 +317,7 @@ function selectLanguage(code, greet = true) {
   if (!supported.has(code)) return showError("unavailableLang");
   closeModal();
   state.lang = code;
+  state.replyLanguage = code;
   local.set("km-language", code);
   render();
   document.querySelector('[data-action="language"]')?.focus();
@@ -330,7 +333,7 @@ async function record(languagePicker = false) {
   resetFeedback();
   speech.halt();
   speech.unlock();
-  const entry = language(state.lang);
+  const entry = language(state.automatic && !languagePicker ? conversationLanguage() : state.lang);
   const chosen = languagePicker && speech.choices().includes("local") ? "local" : state.provider;
   const mode = state.automatic || languagePicker ? "auto" : state.lang;
   const token = ++gesture;
@@ -344,13 +347,16 @@ async function record(languagePicker = false) {
       state.busy = phase === "transcribing" ? phase : null;
       state.interim = interim;
       updateStatus();
-    });
+    }, conversationLanguage());
     if (token !== gesture) return;
     state.busy = null;
     state.recording = false;
     state.preparing = false;
     state.interim = result.text || "";
     updateStatus();
+    if (mode === "auto" && result.language && !supported.has(result.language)) {
+      return showError("unavailableLang");
+    }
     if (!result.text) return showError("noSpeech");
     if (languagePicker) {
       const code = spokenLanguage(result.text);
@@ -359,14 +365,11 @@ async function record(languagePicker = false) {
       return;
     }
     if (await runCommand(command(result.text), result.text)) return;
-    if (state.automatic && result.language && !supported.has(result.language)) {
-      return showError("unavailableLang");
-    }
     if (state.view === "history") {
       state.view = "home";
       render();
     }
-    await submit(result.text);
+    await submit(result.text, undefined, supported.has(result.language) ? result.language : undefined);
   } catch (error) {
     if (token !== gesture) return;
     state.busy = null;
@@ -395,6 +398,7 @@ async function transact(update, busy) {
     state.view = "home";
     state.draft = "";
     const last = state.chat.messages.at(-1);
+    if (last) state.replyLanguage = last.language;
     render();
     if (last) say(last.text, last.language);
     document.querySelector(".messages > li:last-child")?.scrollIntoView({block: "nearest"});
@@ -406,11 +410,11 @@ async function transact(update, busy) {
   }
 }
 
-function submit(text, topic) {
+function submit(text, topic, speechLanguage) {
   if (!text && !topic) return;
   const turn = uid();
   return transact(id => api(`/api/conversations/${id}/turns`,
-    json({text, topic, language: state.lang, turn})), "thinking");
+    json({text, topic, speechLanguage, language: conversationLanguage(), turn})), "thinking");
 }
 
 function upload(file) {
@@ -420,7 +424,7 @@ function upload(file) {
   closeModal();
   if (file.size > (kind === "video" ? 20_000_000 : 8_000_000)) return showError("large");
   speech.unlock();
-  const query = new URLSearchParams({language: state.lang, kind, turn});
+  const query = new URLSearchParams({language: conversationLanguage(), kind, turn});
   return transact(id => api(`/api/conversations/${id}/media?${query}`, {
     method: "POST", body: file,
   }), "uploading");
@@ -446,6 +450,7 @@ function home({clear = false} = {}) {
   resetFeedback();
   if (clear) {
     state.chat = null;
+    state.replyLanguage = null;
     state.draft = "";
     state.typing = false;
     lastSpoken = null;
@@ -462,8 +467,7 @@ async function openConversation(id) {
   resetFeedback();
   try {
     state.chat = await api(`/api/conversations/${id}`);
-    state.lang = state.chat.language;
-    local.set("km-language", state.lang);
+    state.replyLanguage = state.chat.language;
     state.view = "home";
     lastSpoken = null;
     state.draft = "";

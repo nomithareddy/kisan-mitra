@@ -20,6 +20,21 @@ LANGUAGES = {entry[0]: entry for entry in LANGUAGE_CONFIG if len(entry) > 4 and 
 ID = r"[0-9a-f]{32}"
 COOKIE = "kisan_browser"
 TOPICS = {"crop", "weather", "market", "scheme", "water", "soil", "seed"}
+REPLY_SCRIPTS = {"te": re.compile(r"[\u0c00-\u0c7f]"), "hi": re.compile(r"[\u0900-\u097f]")}
+ACKNOWLEDGEMENT = re.compile(r"(?:ok(?:ay)?|yes|no|hmm+|thanks|thank you)[.!?\s]*", re.I)
+
+
+def reply_language(text, fallback, speech_language=None):
+    # The transcript can be clearer than the recognizer's label on a mixed-language turn.
+    counts = {lang: sum(char.isalpha() for char in script.findall(text))
+              for lang, script in REPLY_SCRIPTS.items()}
+    strongest = max(counts.values())
+    if strongest:
+        candidates = [lang for lang, count in counts.items() if count == strongest]
+        return next((lang for lang in (speech_language, fallback) if lang in candidates), candidates[0])
+    if not re.search(r"\b[a-z]{2,}\b", text, re.I) or ACKNOWLEDGEMENT.fullmatch(text.strip()):
+        return fallback
+    return speech_language or "en"
 
 
 class RequestError(Exception):
@@ -32,7 +47,7 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, address, store):
         self.store = store
-        self.speech = LocalSpeech()
+        self.speech = LocalSpeech(LANGUAGES)
         super().__init__(address, Handler)
 
 
@@ -171,7 +186,8 @@ class Handler(BaseHTTPRequestHandler):
             language = query.get("language", ["en"])[0]
             if language != "auto":
                 self.language(language)
-            self.send_json(self.server.speech.transcribe(self.body(8_000_000), language))
+            fallback = self.language(query.get("fallback", ["en"])[0])
+            self.send_json(self.server.speech.transcribe(self.body(8_000_000), language, fallback))
             return
         owner = self.owner()
         if path == "/api/conversations":
@@ -187,11 +203,16 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body_json()
             language = self.language(data.get("language"))
             text, topic, turn_id = data.get("text", ""), data.get("topic"), data.get("turn")
+            spoken = data.get("speechLanguage")
+            if spoken is not None:
+                spoken = self.language(spoken)
             if (not isinstance(text, str) or len(text) > 1600 or
                     (topic is not None and (not isinstance(topic, str) or topic not in TOPICS)) or
                     (turn_id is not None and (not isinstance(turn_id, str) or len(turn_id) > 48)) or
                     (not text.strip() and not topic)):
                 raise RequestError(400, "invalid")
+            if topic is None:
+                language = reply_language(text, language, spoken)
             self.send_json(self.turn(owner, item, language, text.strip(), topic, turn_id=turn_id))
             return
         language = self.language(query.get("language", [item["language"]])[0])

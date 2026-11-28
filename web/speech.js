@@ -6,7 +6,7 @@ class LocalRecognition {
     this.cancelled = false;
   }
 
-  async run(language, update) {
+  async run(language, update, fallback) {
     this.cancelled = false;
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     const release = () => stream.getTracks().forEach(track => track.stop());
@@ -42,7 +42,8 @@ class LocalRecognition {
       if (!blob.size) throw new SpeechError("noSpeech");
       update("transcribing");
       this.controller = new AbortController();
-      const response = await fetch(`/api/transcribe?language=${encodeURIComponent(language)}`, {
+      const query = new URLSearchParams({language, fallback});
+      const response = await fetch(`/api/transcribe?${query}`, {
         method: "POST", body: blob, signal: this.controller.signal,
       });
       const data = await response.json();
@@ -124,14 +125,14 @@ export class Speech {
     ];
   }
 
-  async listen(language, locale, provider, update) {
+  async listen(language, locale, provider, update, fallback) {
     const choices = this.choices();
     const selected = choices.includes(provider) ? provider : choices[0];
     if (!selected) throw new SpeechError("voiceUnavailable");
     const active = selected === "local" ? new LocalRecognition() : new BrowserRecognition();
     this.active = active;
     try {
-      return await active.run(selected === "local" ? language : locale, update);
+      return await active.run(selected === "local" ? language : locale, update, fallback);
     } catch (error) {
       if (error.name === "NotAllowedError") throw new SpeechError("permission");
       if (error.name === "NotFoundError" || error.name === "NotReadableError") throw new SpeechError("voiceUnavailable");

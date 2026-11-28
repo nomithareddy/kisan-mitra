@@ -4,13 +4,16 @@ import tempfile
 import threading
 import unittest
 from http.cookiejar import CookieJar
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image
 
 from app.advisor import advise
+from app.language_id import SpokenLanguageDetector
 from app.media import MediaError, inspect
 from app.server import Server
 from app.store import Store
@@ -110,6 +113,22 @@ class AdvisorTests(unittest.TestCase):
             inspect(b"bad image", "image")
 
 
+class LanguageDetectorTests(unittest.TestCase):
+    def test_supported_language_can_win_among_mixed_scores(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "lid-labels.txt").write_text("en\nhi\nte\nta\nla\n")
+            with patch("app.language_id.ort.InferenceSession") as session:
+                detector = SpokenLanguageDetector(directory, ("en", "hi", "te"))
+            for probabilities, expected in (
+                ([0.22, 0.02, 0.03, 0.35, 0.38], "en"),
+                ([0.10, 0.03, 0.04, 0.82, 0.01], "ta"),
+                ([0.13, 0.10, 0.10, 0.35, 0.32], None),
+            ):
+                with self.subTest(probabilities=probabilities):
+                    session.return_value.run.return_value = [np.log([probabilities])]
+                    self.assertEqual(detector.detect([200] * 16_000), expected)
+
+
 class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -148,6 +167,38 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(self.request("/languages.json")), 23)
         self.assertIn("speech", self.request("/api/config"))
         self.assertGreater(len(self.request("/assets/farm.webp")), 1000)
+
+    def test_replies_follow_language_changes_without_resetting_crop_context(self):
+        item = self.request("/api/conversations", {"language": "en"})
+        path = f"/api/conversations/{item['id']}"
+        cases = (
+            ("వరి ఆకులపై మచ్చలు", "en", "en", "te", "ఎన్ని రోజుల"),
+            ("तीन दिन", "en", None, "hi", "ब्लास्ट"),
+            ("What about the spots?", "hi", None, "en", "blast"),
+        )
+        for question, fallback, speech_language, expected, keyword in cases:
+            with self.subTest(language=expected):
+                item = self.request(path + "/turns", {
+                    "text": question, "language": fallback, "speechLanguage": speech_language,
+                })
+                self.assertEqual(item["language"], expected)
+                self.assertEqual(item["messages"][-1]["language"], expected)
+                self.assertIn(keyword, item["messages"][-1]["text"])
+                self.assertEqual(item["context"]["crop"], "rice")
+        self.assertEqual(self.request(path)["messages"], item["messages"])
+
+    def test_transliterated_speech_keeps_reported_language_and_short_reply_uses_fallback(self):
+        item = self.request("/api/conversations", {"language": "en"})
+        turns = f"/api/conversations/{item['id']}/turns"
+        first = self.request(turns, {
+            "text": "dhan spots", "language": "en", "speechLanguage": "hi",
+        })
+        self.assertEqual(first["language"], "hi")
+        followup = self.request(turns, {"text": "3", "language": "hi"})
+        self.assertEqual(followup["language"], "hi")
+        topic = self.request(turns, {"text": "PM-KISAN", "topic": "scheme", "language": "hi"})
+        self.assertEqual(topic["language"], "hi")
+        self.assertIn("पीएम किसान", topic["messages"][-1]["text"])
 
     def test_session_followup_upload_reopen_ownership_and_idempotency(self):
         self.request("/api/config")

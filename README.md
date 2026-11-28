@@ -10,7 +10,7 @@ Install Docker with Compose, then run this from the repository root:
 docker compose up --build
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. The first build downloads public packages and a checksum-verified multilingual speech model (about 574 MB). Runtime crop guidance, local speech, and history work without an account, API key, or `.env` file. Compose keeps history in a SQLite-backed Docker volume.
+Open **[http://localhost:3000](http://localhost:3000)**. The first build downloads public packages and checksum-verified models for transcription (about 574 MB) and spoken-language detection (about 27 MB). Runtime crop guidance, local speech, and history work without an account, API key, or `.env` file. Compose keeps history in a SQLite-backed Docker volume.
 
 On a separate phone, open the installation over HTTPS through a trusted reverse proxy. Browsers usually reserve microphone access for HTTPS and the device’s own localhost. For a fast local run with reduced capabilities, install the Python requirements and start the same server:
 
@@ -40,7 +40,7 @@ With Wispr Flow installed and enabled on the device, open **Use text**, focus th
 
 | Area | Behavior |
 | --- | --- |
-| Language | Localized interface and guidance in Telugu, Hindi, and English. The central registry includes all 22 Eighth Schedule languages and English. The remaining 20 languages show a fallback. Selected-language recognition is the default. Auto-detection is available with the local provider, and the advisor accepts supported words across scripts in the same conversation. Accuracy depends on dialect, background noise, and the recording. |
+| Language | Localized interface and guidance in Telugu, Hindi, and English. The central registry includes all 22 Eighth Schedule languages and English. The remaining 20 languages show a fallback. The local microphone uses a bundled VoxLingua107 classifier to detect the spoken language by default. Replies follow each turn in Telugu, Hindi, or English without changing the interface language or losing context. The transcript’s script also guides replies from typed and dictated text. Short, ambiguous replies use the last conversation language or the selected language. The language menu can lock recognition to the selected language. Browser recognition uses a single locale per recording. Accuracy depends on dialect, background noise, and the recording. |
 | Speech | Browser microphone captures a short clip. Whisper.cpp transcribes it on the app server. Device-local voices are preferred for audio output when available. eSpeak NG supplies an offline synthesized fallback in Compose. On CPU, longer or ambiguous recordings can take tens of seconds. Browser recognition is an optional provider and may send audio to the browser’s service. |
 | Guidance | Explicit rules keep a crop, recognized symptoms, reported duration, location, soil, crop stage, water and fertilizer details, and recent media observations as the conversation progresses. Guidance covers common concerns and accepts crop names beyond the bundled list through follow-up. Unknown phrasing may require rewording. Crop diagnosis needs field verification. |
 | Photo and video | The app decodes images and samples up to three video frames, measuring colour only within the central crop. Lighting, soil, and framing affect results. The visual analysis is unvalidated for identifying a disease or pest. Images are limited to 8 MB and video to 20 MB, 30 seconds, and about 4K. JPEG, PNG, WebP, and many browser-compatible video files are supported. HEIC may require conversion. |
@@ -99,5 +99,5 @@ IMPLEMENTATION.md
 
 - Crop guidance references [TNAU’s paddy disease guide](https://agritech.tnau.ac.in/org_farm/orgfarm_prac_agri_paddy_diseases.html) and the [NIPHM tomato IPM package](https://niphm.gov.in/IPMPackages/Tomato-R.pdf).
 - Services link to [PM-KISAN](https://pmkisan.gov.in/), [e-NAM](https://www.enam.gov.in/web/dashboard/live_price) and [Open-Meteo](https://open-meteo.com/en/docs).
-- Speech uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [eSpeak NG](https://github.com/espeak-ng/espeak-ng). The built-in language registry follows the [Eighth Schedule](https://www.mha.gov.in/sites/default/files/2022-09/Eighth_Schedule%5B1%5D.pdf).
+- Spoken-language detection uses the [VoxLingua107 ONNX export](https://huggingface.co/krut42/voice-lid-ecapa-voxlingua107). Speech uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [eSpeak NG](https://github.com/espeak-ng/espeak-ng). The built-in language registry follows the [Eighth Schedule](https://www.mha.gov.in/sites/default/files/2022-09/Eighth_Schedule%5B1%5D.pdf).
 - The hero photograph was generated for this project. It depicts a fictional person.
