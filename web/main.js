@@ -1,8 +1,10 @@
 import {copy, command, spokenLanguage} from "/copy.js";
+import {PhotoCamera} from "/camera.js";
 import {icon} from "/icons.js";
 import {Speech} from "/speech.js";
 
 const root = document.querySelector("#app");
+const camera = new PhotoCamera();
 
 async function api(path, options) {
   const response = await fetch(path, options);
@@ -191,11 +193,21 @@ function modalContent() {
     return {
       title: t("attachTitle"),
       body: `<p class="dialog-note">${escape(t("attachHint"))}</p>
+      <div id="photo-preview" class="photo-preview" hidden>
+        <video autoplay playsinline muted aria-label="${escape(t("cameraPreview"))}"></video>
+        <p class="dialog-note" role="status"></p>
+        ${button(t("capturePhoto"), "camera", "snap-photo", "primary", "disabled")}
+      </div>
       <div class="dialog-actions">
-        ${button(t("takePhoto"), "camera", "capture-image", "primary")}
+        ${button(t("takePhoto"), "camera", "open-photo", "primary")}
+        ${button(t("devicePhoto"), "camera", "capture-image", "soft", "hidden")}
         ${button(t("takeVideo"), "video", "capture-video")}
         ${button(t("upload"), "image", "pick-file")}
-      </div><p class="dialog-note">${escape(t("attachDetails"))}</p>`,
+      </div>
+      <input type="file" id="capture-image" accept="image/*" capture="environment" hidden>
+      <input type="file" id="capture-video" accept="video/*" capture="environment" hidden>
+      <input type="file" id="pick-file" accept="image/*,video/*" hidden>
+      <p class="dialog-note">${escape(t("attachDetails"))}</p>`,
     };
   }
   return {
@@ -218,14 +230,12 @@ function mobileControls() {
 }
 
 function render() {
+  camera.close();
   document.documentElement.lang = state.lang;
   const footer = `<footer><span>${icon("leaf",15)} ${escape(t("keyless"))}</span><span>${escape(t("saved"))}</span></footer>`;
   root.innerHTML = `${header()}<main class="wrap main">
     ${state.view === "history" ? historyPage() : `${hero()}<div class="workspace">${voiceCard()}${topics()}</div>`}${footer}</main>${mobileControls()}
     <dialog aria-labelledby="dialog-title"></dialog>
-    <input type="file" id="capture-image" accept="image/*" capture="environment" hidden>
-    <input type="file" id="capture-video" accept="video/*" capture="environment" hidden>
-    <input type="file" id="pick-file" accept="image/*,video/*" hidden>
   `;
   if (state.view === "history") {
     document.querySelector("footer").insertAdjacentHTML("afterbegin", button(t("micCaption"), "mic", "mic"));
@@ -241,10 +251,10 @@ function renderDialog() {
     <button type="button" class="clear" data-action="close" aria-label="${escape(t("close"))}" autofocus>${icon("close",22)}</button></div>
     ${body}<p id="dialog-status" role="status"></p><p class="voice-error" id="dialog-error" role="alert" hidden></p>`;
   if (!dialog.open) dialog.showModal();
-  dialog.addEventListener("cancel", event => {
+  dialog.oncancel = event => {
     event.preventDefault();
     closeModal();
-  }, {once: true});
+  };
 }
 
 function updateStatus() {
@@ -292,6 +302,7 @@ function cancelListen() {
 let dialogTrigger;
 function openModal(name, trigger) {
   if (state.busy) return;
+  camera.close();
   cancelListen();
   speech.halt();
   resetFeedback();
@@ -301,6 +312,7 @@ function openModal(name, trigger) {
   updateStatus();
 }
 function closeModal() {
+  camera.close();
   cancelListen();
   state.modal = null;
   resetFeedback();
@@ -308,6 +320,60 @@ function closeModal() {
   dialogTrigger?.focus();
   updateStatus();
 }
+
+function resetPhotoPreview() {
+  camera.close();
+  const preview = document.querySelector("#photo-preview");
+  preview.hidden = true;
+  preview.querySelector("button").disabled = true;
+  const open = document.querySelector('[data-action="open-photo"]');
+  open.hidden = false;
+  open.disabled = false;
+}
+
+function showCameraFallback(error) {
+  resetPhotoPreview();
+  document.querySelector('[data-action="capture-image"]').hidden = false;
+  showError(error?.name === "NotAllowedError" ? "cameraPermission" : "cameraUnavailable");
+}
+
+async function openPhotoCamera(button) {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showCameraFallback();
+    document.getElementById("capture-image").click();
+    return;
+  }
+  resetFeedback();
+  updateStatus();
+  const preview = document.querySelector("#photo-preview");
+  const status = preview.querySelector('[role="status"]');
+  preview.hidden = false;
+  status.textContent = t("cameraOpening");
+  button.disabled = true;
+  try {
+    if (!(await camera.open(preview.querySelector("video")))) return;
+    const shutter = preview.querySelector("button");
+    status.textContent = "";
+    button.hidden = true;
+    shutter.disabled = false;
+    shutter.focus();
+  } catch (error) {
+    showCameraFallback(error);
+  }
+}
+
+async function capturePhoto(button) {
+  button.disabled = true;
+  try {
+    const photo = await camera.capture();
+    if (!button.isConnected || state.modal !== "camera" || button.closest("[hidden]")) return;
+    if (photo) upload(photo);
+    else showCameraFallback();
+  } catch (error) {
+    if (button.isConnected && state.modal === "camera") showCameraFallback(error);
+  }
+}
+
 function say(text, lang = state.lang) {
   if (!text) return;
   lastSpoken = {text, lang};
@@ -532,7 +598,10 @@ root.addEventListener("click", event => {
   } else if (action === "replay") {
     const message = state.chat.messages[Number(index)];
     say(message.text, message.language);
-  } else if (["capture-image", "capture-video", "pick-file"].includes(action)) {
+  } else if (action === "open-photo") openPhotoCamera(target);
+  else if (action === "snap-photo") capturePhoto(target);
+  else if (["capture-image", "capture-video", "pick-file"].includes(action)) {
+    resetPhotoPreview();
     document.getElementById(action).click();
   } else runCommand(action);
 });
@@ -566,6 +635,7 @@ root.addEventListener("change", event => {
 });
 
 window.addEventListener("pagehide", () => {
+  camera.close();
   cancelListen();
   speech.halt();
 });

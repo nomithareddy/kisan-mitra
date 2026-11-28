@@ -87,5 +87,63 @@ def run(directory):
         browser.close()
 
 
+def run_camera():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            channel=os.environ.get("CHROME_CHANNEL", "chrome"),
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        )
+        context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        page = context.new_page()
+        page.goto(BASE)
+        camera = page.get_by_role("button", name="Show your crop", exact=True).first
+        dialog = page.get_by_role("dialog")
+
+        camera.click()
+        dialog.get_by_role("button", name="Take a photo", exact=True).click()
+        shutter = dialog.get_by_role("button", name="Capture photo", exact=True)
+        expect(shutter).to_be_enabled()
+        track = dialog.locator("video").evaluate_handle("(video) => video.srcObject.getVideoTracks()[0]")
+        assert track.evaluate("(track) => track.readyState") == "live"
+        dialog.get_by_role("button", name="Close", exact=True).click()
+        assert track.evaluate("(track) => track.readyState") == "ended"
+
+        camera.click()
+        dialog.get_by_role("button", name="Take a photo", exact=True).click()
+        expect(shutter).to_be_enabled()
+        with page.expect_response(lambda response: "/media?" in response.url) as upload:
+            shutter.click()
+        assert upload.value.ok, upload.value.text()
+        expect(page.locator(".user-message img")).to_be_visible()
+        expect(dialog).to_be_hidden()
+        context.close()
+
+        page = browser.new_page()
+        page.add_init_script("""
+            navigator.mediaDevices.getUserMedia = async () => {
+              throw new DOMException("Camera access denied for this test", "NotAllowedError");
+            };
+        """)
+        page.goto(BASE)
+        page.get_by_role("button", name="Show your crop", exact=True).first.click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="Take a photo", exact=True).click()
+        expect(dialog.get_by_role("alert")).to_contain_text("Allow camera access")
+        with page.expect_file_chooser() as picker:
+            dialog.get_by_role("button", name="Use device camera", exact=True).click()
+        assert picker.value.element.get_attribute("capture") == "environment"
+        image = io.BytesIO()
+        Image.new("RGB", (160, 120), "#d5b329").save(image, "PNG")
+        with page.expect_response(lambda response: "/media?" in response.url) as upload:
+            picker.value.set_files({"name": "leaf.png", "mimeType": "image/png", "buffer": image.getvalue()})
+        assert upload.value.ok, upload.value.text()
+        expect(page.locator(".user-message img")).to_be_visible()
+        browser.close()
+    print("Camera preview, capture, upload, close cleanup and permission fallback passed.", flush=True)
+
+
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    if sys.argv[1:] == ["--camera"]:
+        run_camera()
+    else:
+        run(Path(sys.argv[1]))

@@ -132,6 +132,9 @@ dialog::backdrop { background: #10281f8c; }
 .dialog-actions .soft, .dialog-actions .primary { justify-content: flex-start; min-height: 48px; }
 .dialog-actions [aria-pressed="true"] { background: #e2f1e7; border-color: #91bd9f; }
 .dialog-actions .check { margin-left: auto; }
+.photo-preview video { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 42vh; object-fit: contain; background: var(--ink); border-radius: 10px; }
+.photo-preview .primary { margin-top: 8px; width: 100%; min-height: 48px; }
+.photo-preview [role="status"]:empty { display: none; }
 dialog details { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 dialog summary { cursor: pointer; color: var(--green-dark); font-weight: 700; }
 .language-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-top: 9px; }
