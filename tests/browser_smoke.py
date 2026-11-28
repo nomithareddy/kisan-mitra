@@ -54,9 +54,9 @@ def run(directory):
             page.locator('[data-action="language"]').click()
             page.locator(f'[data-code="{language}"]').click()
             expect(page.locator("html")).to_have_attribute("lang", language)
-            expect(page.locator("[data-stop]")).to_be_visible(timeout=12_000)
+            expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-            microphone = page.locator(".mic")
+            microphone = page.locator('[data-action="mic"]:visible')
             for n in (1, 2):
                 microphone.click()
                 expect(microphone).to_have_attribute("aria-pressed", "true")
@@ -66,13 +66,13 @@ def run(directory):
                     microphone.click()
                 assert transcription.value.ok and transcription.value.json()["text"]
                 expect(page.locator(".assistant-message")).to_have_count(n, timeout=10_000)
-                expect(page.locator("[data-stop]")).to_be_visible(timeout=12_000)
+                expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
             expect(page.locator(".assistant-message").last).to_contain_text(expected)
 
             if language == "en":
                 image = io.BytesIO()
                 Image.new("RGB", (160, 120), "#d5b329").save(image, "PNG")
-                page.locator('[data-action="camera"]').click()
+                page.locator('[data-action="camera"]:visible').click()
                 page.locator("#pick-file").set_input_files({
                     "name": "test-leaf.png", "mimeType": "image/png", "buffer": image.getvalue(),
                 })

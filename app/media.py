@@ -19,6 +19,10 @@ ESPEAK = shutil.which("espeak-ng")
 WHISPER = shutil.which("whisper-cli")
 MODEL = Path(os.environ.get("FARM_WHISPER_MODEL", "models/ggml-large-v3-turbo-q5_0.bin"))
 HEAVY_JOBS = BoundedSemaphore(2)
+FARM_VOCABULARY = {
+    "hi": "खेती, धान, गेहूँ, कपास, टमाटर, पत्तियाँ, मक्का, धब्बे, पीलापन, मिट्टी, सिंचाई, बारिश।",
+    "te": "వ్యవసాయం, వరి, మొక్కజొన్న, పత్తి, టమాటా, ఆకు మచ్చలు, పురుగులు, పసుపు రంగు, నేల, వర్షం.",
+}
 
 
 class MediaError(ValueError):
@@ -135,12 +139,14 @@ class LocalSpeech:
                     return {"text": "", "language": None, "provider": "local"}
                 # Whisper uses 50 encoder steps a second. Leave context for trailing silence
                 # without running a full 30-second window on every short reply.
-                audio_context = min(1500, max(384, len(samples) // 320 + 128))
+                minimum_context = 384 if language == "en" else 768
+                audio_context = min(1500, max(minimum_context, len(samples) // 320 + 128))
+                domain_hint = ["--prompt", FARM_VOCABULARY[language]] if language in FARM_VOCABULARY else []
                 threads = min(4, os.cpu_count() or 1)
                 prefix = Path(temp) / "transcript"
                 run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
                      "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
-                     "-sns", "-nt"], timeout=90)
+                     "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint], timeout=90)
                 result = json.loads(prefix.with_suffix(".json").read_text())
                 text = " ".join(part["text"].strip() for part in result.get("transcription", []))
                 if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):

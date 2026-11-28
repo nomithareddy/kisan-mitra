@@ -138,6 +138,7 @@ dialog summary { cursor: pointer; color: var(--green-dark); font-weight: 700; }
 .language-grid .soft { padding: 6px; }
 .setting { display: grid; gap: 5px; color: var(--muted); margin: 9px 0; font-size: 14px; }
 .setting select { min-height: 41px; width: 100%; background: #fff; color: var(--ink); border: 1px solid #b8cabe; border-radius: 7px; padding: 5px 8px; }
+.mobile-controls { display: none; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 780px) {
@@ -177,6 +178,18 @@ dialog summary { cursor: pointer; color: var(--green-dark); font-weight: 700; }
   .mic svg { width: 31px; height: 31px; }
   .voice-actions { margin-top: 10px; }
   .history { padding: 15px; }
+  .has-thread .mic-halo, .has-thread .status, .has-thread [data-action="camera"], .has-thread [data-stop] { display: none; }
+  .mobile-controls {
+    display: grid; gap: 4px; position: fixed; inset: auto 0 0; z-index: 2; padding: 8px 12px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -5px 18px #172d221c;
+  }
+  .mobile-controls > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .mobile-controls > p { text-align: center; color: var(--green-dark); font-size: 14px; }
+  .mobile-controls > p:empty { display: none; }
+  .dock-mic { min-height: 48px; }
+  .dock-secondary { font-size: 13px; padding-inline: 8px; }
+  body:has(.mobile-controls) { padding-bottom: 110px; }
   .type-footer { align-items: start; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -88,7 +88,7 @@ function typing() {
 
 function voiceCard() {
   const expanded = state.typing ? 'aria-expanded="true"' : 'aria-expanded="false"';
-  return `<section class="card voice-card" aria-labelledby="voice-title">
+  return `<section class="card voice-card ${state.chat?.messages.length ? "has-thread" : ""}" aria-labelledby="voice-title">
     <div class="voice-top"><span class="eyebrow">${icon("waves",17)} ${escape(t("voiceLabel"))}</span>
       <button type="button" class="clear" data-action="help" aria-label="${escape(t("help"))}">${icon("help",21)}</button>
     </div>
@@ -203,11 +203,23 @@ function modalContent() {
   };
 }
 
+function mobileControls() {
+  if (state.view !== "home" || !state.chat?.messages.length) return "";
+  return `<div class="mobile-controls">
+    <p id="dock-status" aria-live="polite"></p>
+    <div>
+      ${button(t("micCaption"), "mic", "mic", "primary dock-mic")}
+      ${button(t("cropPhoto"), "camera", "camera", "soft dock-secondary")}
+      ${button(t("stop"), "stop", "stop", "soft dock-secondary", "data-stop hidden")}
+    </div>
+  </div>`;
+}
+
 function render() {
   document.documentElement.lang = state.lang;
   const footer = `<footer><span>${icon("leaf",15)} ${escape(t("keyless"))}</span><span>${escape(t("saved"))}</span></footer>`;
   root.innerHTML = `${header()}<main class="wrap main">
-    ${state.view === "history" ? historyPage() : `${hero()}<div class="workspace">${voiceCard()}${topics()}</div>`}${footer}</main>
+    ${state.view === "history" ? historyPage() : `${hero()}<div class="workspace">${voiceCard()}${topics()}</div>`}${footer}</main>${mobileControls()}
     <dialog aria-labelledby="dialog-title"></dialog>
     <input type="file" id="capture-image" accept="image/*" capture="environment" hidden>
     <input type="file" id="capture-video" accept="video/*" capture="environment" hidden>
@@ -235,8 +247,9 @@ function renderDialog() {
 
 function updateStatus() {
   const status = state.busy || (state.recording ? "tapDone" : state.preparing ? "transcribing" : state.speaking ? "speaking" : "micCaption");
-  for (const element of document.querySelectorAll("#voice-status, #dialog-status")) {
-    const text = element.id === "dialog-status" && status === "micCaption" ? "" : t(status);
+  for (const element of document.querySelectorAll("#voice-status, #dialog-status, #dock-status")) {
+    const defaultText = status === "micCaption" && element.id !== "voice-status" ? "" : t(status);
+    const text = element.id === "dock-status" && state.error ? t(state.error) : defaultText;
     if (element.textContent !== text) element.textContent = text;
   }
   for (const element of document.querySelectorAll("#voice-error, #dialog-error, #history-error")) {
@@ -254,10 +267,12 @@ function updateStatus() {
       const oldIcon = mic.querySelector("svg");
       if (oldIcon) oldIcon.outerHTML = icon(symbol, mic.classList.contains("mic") ? 38 : 20);
     }
+    if (mic.classList.contains("dock-mic")) {
+      mic.querySelector("span").textContent = t(state.recording ? "tapDone" : "micCaption");
+    }
     mic.disabled = Boolean(state.busy || state.preparing);
   }
-  const stop = document.querySelector("[data-stop]");
-  if (stop) stop.hidden = !state.speaking;
+  for (const stop of document.querySelectorAll("[data-stop]")) stop.hidden = !state.speaking;
   for (const element of document.querySelectorAll("[data-submit], [data-topic], [data-action='newChat'], [data-action='open']")) {
     element.disabled = Boolean(state.busy);
   }

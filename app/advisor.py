@@ -23,7 +23,7 @@ CROPS = {
     "mango": ("mango|aam", "మామిడి", "आम की"),
 }
 SYMPTOMS = {
-    "spots": ("spot|spots|lesion|lesions|blight|daag|dhabbe|machalu", "మచ్చ|పొట్టు|అగ్గి తెగులు", "धब्ब|दाग|झुलसा|चित्ती"),
+    "spots": ("spot|spots|lesion|lesions|blight|daag|dhabbe|machalu", "మచ్చ|పొట్టు|అగ్గి తెగులు", "धब्ब|धबे|दाग|झुलसा|चित्ती"),
     "pest": ("pest|pests|insect|insects|holes|worms|caterpillar|whiteflies|aphids|keede|purugulu", "పురుగు|పురుగ|తెల్లదోమ|రంధ్ర", "कीड़|कीट|इल्ली|सफेद मक्खी|छेद"),
     "yellow": ("yellow|yellowing|peele|pasupu", "పసుపు|పచ్చగా మారి", "पील"),
     "wilt": ("wilt|wilting|drooping|dying|murjha", "వాడి|ఎండిపో", "मुरझ|सूख"),
@@ -91,7 +91,9 @@ def reply(language, key, kind="guidance", links=(), **values):
 
 
 def extract(state, text, original, pending, intent, symptoms):
-    found_crops = matches(text, CROPS)
+    # Telugu uses the word for wheat as part of the phrase for the colour brown.
+    crop_text = re.sub(r"గ[ోొ]ధుమ\s*రంగు", " ", text)
+    found_crops = matches(crop_text, CROPS)
     if found_crops:
         crop = found_crops[0]
         if state.get("crop") and state["crop"] != crop and intent != "market":
