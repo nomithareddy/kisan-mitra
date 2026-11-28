@@ -1,0 +1,18 @@
+services:
+  kisan-mitra:
+    build: .
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      FARM_DATA: /data
+      FARM_WEATHER: "${FARM_WEATHER:-1}"
+      MARKET_API_KEY: "${MARKET_API_KEY:-}"
+    volumes:
+      - conversations:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+volumes:
+  conversations:

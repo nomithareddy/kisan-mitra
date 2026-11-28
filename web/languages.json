@@ -1,0 +1,15 @@
+[
+  ["en","English","en-IN","en-gb",true],
+  ["te","తెలుగు","te-IN","te",true],
+  ["hi","हिन्दी","hi-IN","hi",true],
+  ["as","অসমীয়া","as-IN","as"], ["bn","বাংলা","bn-IN","bn"],
+  ["brx","बर’","brx-IN","brx"], ["doi","डोगरी","doi-IN","doi"],
+  ["gu","ગુજરાતી","gu-IN","gu"], ["kn","ಕನ್ನಡ","kn-IN","kn"],
+  ["ks","کٲشُر","ks-IN","ks"], ["kok","कोंकणी","kok-IN","kok"],
+  ["mai","मैथिली","mai-IN","mai"], ["ml","മലയാളം","ml-IN","ml"],
+  ["mni","মৈতৈলোন্","mni-IN","mni"], ["mr","मराठी","mr-IN","mr"],
+  ["ne","नेपाली","ne-IN","ne"], ["or","ଓଡ଼ିଆ","or-IN","or"],
+  ["pa","ਪੰਜਾਬੀ","pa-IN","pa"], ["sa","संस्कृतम्","sa-IN","sa"],
+  ["sat","ᱥᱟᱱᱛᱟᱲᱤ","sat-IN","sat"], ["sd","سنڌي","sd-IN","sd"],
+  ["ta","தமிழ்","ta-IN","ta"], ["ur","اردو","ur-IN","ur"]
+]

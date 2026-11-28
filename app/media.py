@@ -1,0 +1,159 @@
+"""Bounded media decoding, real sampled-frame colour analysis, and local speech."""
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import wave
+from array import array
+from pathlib import Path
+from threading import BoundedSemaphore
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+Image.MAX_IMAGE_PIXELS = 24_000_000
+FFMPEG = shutil.which("ffmpeg")
+FFPROBE = shutil.which("ffprobe")
+ESPEAK = shutil.which("espeak-ng")
+WHISPER = shutil.which("whisper-cli")
+MODEL = Path(os.environ.get("FARM_WHISPER_MODEL", "models/ggml-large-v3-turbo-q5_0.bin"))
+HEAVY_JOBS = BoundedSemaphore(2)
+
+
+class MediaError(ValueError):
+    pass
+
+
+def capabilities():
+    return {
+        "transcribe": bool(WHISPER and MODEL.is_file() and FFMPEG),
+        "synthesize": bool(ESPEAK and FFMPEG),
+        "video": bool(FFMPEG and FFPROBE),
+    }
+
+
+def run(args, *, data=None, timeout=12):
+    try:
+        return subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              check=True, timeout=timeout).stdout
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise MediaError("decode") from exc
+
+
+def ffmpeg_input(path):
+    return [FFMPEG, "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+            "-threads", "1", "-i", str(path)]
+
+
+def load_image(data):
+    try:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF", "BMP", "TIFF")) as source:
+            if source.width * source.height > Image.MAX_IMAGE_PIXELS:
+                raise MediaError("decode")
+            frame = ImageOps.exif_transpose(source).convert("RGB")
+            frame.thumbnail((1000, 1000))
+            return frame
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        raise MediaError("decode") from exc
+
+
+def video_frames(data):
+    if not (FFMPEG and FFPROBE):
+        raise MediaError("unavailable")
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "clip"
+        path.write_bytes(data)
+        info = run([FFPROBE, "-v", "error", "-protocol_whitelist", "file,pipe",
+                    "-format_whitelist", "mov,matroska,mpegts,avi,ogg", "-select_streams", "v:0",
+                    "-show_entries", "format=duration:stream=width,height", "-of", "json", str(path)])
+        try:
+            details = json.loads(info)
+            duration = float(details["format"]["duration"])
+            frame = details["streams"][0]
+            if frame["width"] * frame["height"] > 9_000_000 or not 0 < duration <= 30.5:
+                raise MediaError("video_length")
+        except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
+            raise MediaError("decode") from exc
+        frames = []
+        for fraction in (0.15, 0.5, 0.85):
+            cmd = ffmpeg_input(path)
+            cmd[6:6] = ["-format_whitelist", "mov,matroska,mpegts,avi,ogg",
+                        "-ss", str(duration * fraction)]
+            out = run([*cmd, "-an", "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease",
+                       "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"])
+            if out:
+                frames.append(load_image(out))
+        if not frames:
+            raise MediaError("decode")
+        return frames
+
+
+def inspect(data, kind):
+    if not HEAVY_JOBS.acquire(blocking=False):
+        raise MediaError("busy")
+    try:
+        frames = video_frames(data) if kind == "video" else [load_image(data)]
+        coloured_total = discoloured_total = pixels = 0
+        for frame in frames:
+            sample = frame.crop((frame.width * .15, frame.height * .15,
+                                 frame.width * .85, frame.height * .85))
+            sample.thumbnail((160, 160))
+            hsv = sample.convert("HSV")
+            pixels += hsv.width * hsv.height
+            for hue, saturation, value in hsv.get_flattened_data():
+                if 8 <= hue <= 100 and saturation >= 55 and value >= 45:
+                    coloured_total += 1
+                    discoloured_total += hue <= 46
+        ratio = round(100 * discoloured_total / max(1, coloured_total))
+        preview = io.BytesIO()
+        frames[0].thumbnail((640, 640))
+        frames[0].save(preview, format="JPEG", quality=79)
+        return preview.getvalue(), {"count": len(frames), "pct": ratio,
+                                    "unclear": coloured_total < pixels * .12}
+    finally:
+        HEAVY_JOBS.release()
+
+
+class LocalSpeech:
+    def transcribe(self, data, language):
+        if not capabilities()["transcribe"]:
+            raise MediaError("unavailable")
+        if not HEAVY_JOBS.acquire(blocking=False):
+            raise MediaError("busy")
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                source, wav_path = Path(temp) / "speech", Path(temp) / "speech.wav"
+                source.write_bytes(data)
+                cmd = ffmpeg_input(source)
+                cmd[6:6] = ["-format_whitelist", "matroska,mov,wav,ogg,mp3"]
+                run([*cmd, "-t", "45", "-vn", "-ar", "16000", "-ac", "1",
+                     "-c:a", "pcm_s16le", str(wav_path)])
+                with wave.open(str(wav_path)) as wav_file:
+                    samples = array("h", wav_file.readframes(wav_file.getnframes()))
+                if len(samples) < 2500 or max(map(abs, samples)) < 180:
+                    return {"text": "", "language": None, "provider": "local"}
+                # Whisper uses 50 encoder steps a second. Leave context for trailing silence
+                # without running a full 30-second window on every short reply.
+                audio_context = min(1500, max(384, len(samples) // 320 + 128))
+                threads = min(4, os.cpu_count() or 1)
+                prefix = Path(temp) / "transcript"
+                run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
+                     "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
+                     "-sns", "-nt"], timeout=90)
+                result = json.loads(prefix.with_suffix(".json").read_text())
+                text = " ".join(part["text"].strip() for part in result.get("transcription", []))
+                if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):
+                    text = ""
+                return {"text": text[:1600], "language": result.get("result", {}).get("language"),
+                        "provider": "local"}
+        finally:
+            HEAVY_JOBS.release()
+
+    def synthesize(self, text, voice):
+        if not capabilities()["synthesize"]:
+            raise MediaError("unavailable")
+        wav = run([ESPEAK, "-b", "1", "-s", "150", "-v", voice, "--stdout", "--stdin"],
+                  data=text.encode("utf-8"))
+        return run([FFMPEG, "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1",
+                    "-c:a", "libmp3lame", "-b:a", "40k", "-f", "mp3", "pipe:1"], data=wav)
