@@ -6,7 +6,7 @@ from . import content, services
 
 CROPS = {
     "rice": ("paddy|rice|dhan|vari", "వరి|వరిలో|వడ్లు", "धान|चावल"),
-    "tomato": ("tomato|tomatoes|tamatar", "టమాటా|టొమాటో|టమోట", "टमाटर"),
+    "tomato": ("tomato|tomatoes|tamatar", "టమాటా|టమైటా|టొమాటో|టమోట", "टमाटर"),
     "cotton": ("cotton|kapas|patti", "పత్తి", "कपास"),
     "chilli": ("chilli|chili|chillies|mirchi", "మిరప|మిర్చి", "मिर्च"),
     "maize": ("maize|corn|makka", "మొక్కజొన్న", "मक्का"),
@@ -25,8 +25,9 @@ CROPS = {
 SYMPTOMS = {
     "spots": ("spot|spots|lesion|lesions|blight|daag|dhabbe|machalu", "మచ్చ|పొట్టు|అగ్గి తెగులు", "धब्ब|धबे|दाग|झुलसा|चित्ती"),
     "pest": ("pest|pests|insect|insects|holes|worms|caterpillar|whiteflies|aphids|keede|purugulu", "పురుగు|పురుగ|తెల్లదోమ|రంధ్ర", "कीड़|कीट|इल्ली|सफेद मक्खी|छेद"),
-    "yellow": ("yellow|yellowing|peele|pasupu", "పసుపు|పచ్చగా మారి", "पील"),
-    "wilt": ("wilt|wilting|drooping|dying|murjha", "వాడి|ఎండిపో", "मुरझ|सूख"),
+    "yellow": ("yellow|yellowing|peele|pasupu", "పసుపు|పస్పు|పచ్చగా మారి", "पील"),
+    "wilt": ("wilt|wilting|drooping|dying|murjha", "వాడి", "मुरझ"),
+    "drying": ("drying out|drying leaves|leaves are drying", "ఎండిపో|ఎండిపై|ఎండుతున్న", "सूख"),
     "curl": ("curl|curling|curled", "ముడుచు|ముడత", "मुड़|सिकुड़"),
     "rot": ("rot|rotting|mould|mold", "కుళ్ళు|కుళ్లు", "सड़|फफूंद"),
 }
@@ -220,7 +221,8 @@ def advise(previous, original, language, evidence=None, topic=None):
     if not crop:
         result, state = ask("crop", "crop_question")
     elif not state.get("symptoms") and not (state.get("visual") or state.get("reported_symptoms")):
-        result, state = ask("symptoms", "symptom_question")
+        question = "tomato_symptom_question" if crop == "tomato" else "symptom_question"
+        result, state = ask("symptoms", question)
     elif pending not in {"crop", "symptoms"} and not (state.get("duration") or state.get("requested_duration")):
         state["requested_duration"] = True
         result, state = ask("duration", "duration_question")
@@ -231,9 +233,11 @@ def advise(previous, original, language, evidence=None, topic=None):
             key, links = "rice_spots", [(content.RICE, "TNAU Agritech")]
         elif "spots" in symptoms and crop == "tomato":
             key, links = "tomato_spots", [(content.TOMATO, "NIPHM")]
+        elif crop == "tomato" and {"yellow", "drying"}.issubset(symptoms):
+            key = "tomato_yellow_drying"
         elif "pest" in symptoms or "curl" in symptoms:
             key = "pest"
-        elif "wilt" in symptoms:
+        elif "wilt" in symptoms or "drying" in symptoms:
             key = "wilt"
         elif "yellow" in symptoms:
             key = "yellow"

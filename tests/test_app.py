@@ -52,6 +52,21 @@ class AdvisorTests(unittest.TestCase):
         self.assertEqual(state["symptoms"], ["spots"])
         self.assertEqual(answer["kind"], "followup")
 
+    def test_telugu_tomato_voice_transcript_preserves_crop_and_symptoms(self):
+        answer, state = advise({}, "నా టమైటా ముక్క పాడై పోయంది.", "te")
+        self.assertEqual(state["crop"], "tomato")
+        self.assertEqual(state["pending"], "symptoms")
+        self.assertIn("టమాటా మొక్కలో", answer["text"])
+
+        details = "టమైటా మొక్కా ఆకులు, పస్పురంగులు, ఎండిపై ఉన్ననై."
+        for previous in (state, {"intent": "crop", "pending": "crop"}):
+            with self.subTest(pending=previous["pending"]):
+                answer, updated = advise(previous, details, "te")
+                self.assertEqual(updated["crop"], "tomato")
+                self.assertEqual(updated["symptoms"], ["yellow", "drying"])
+                self.assertEqual(answer["kind"], "guidance")
+                self.assertIn("టమాటా ఆకులు పసుపెక్కి ఎండుతున్నాయని", answer["text"])
+
     def test_mixed_language_and_irrigation(self):
         _, state = advise({}, "వరి leaves have spots", "te")
         self.assertEqual(state["crop"], "rice")
