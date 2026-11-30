@@ -15,4 +15,4 @@ Verification covered 13 application tests, two-turn audio input and synthesized 
 - [x] Rework mobile navigation, installable PWA and Android packaging.
 - [x] Verify the default startup, PWA shell and automated flows. Verify signature, install and launch for the Android APK.
 
-The rollout passed 22 Pytest cases, the default browser speech mock and PWA offline check, real audio recognition and synthesis with fixture recordings in three languages, browser camera checks, and real FFmpeg video frame extraction. OpenAI, Gemini, Ollama, a physical phone, and an APK connection to a public HTTPS host still need live verification.
+The rollout passed 23 Pytest cases, the default browser speech mock and PWA offline check, real audio recognition and synthesis with fixture recordings in three languages, browser camera checks, and real FFmpeg video frame extraction. The signed APK installed and launched. The same Android source with a temporary emulator-only certificate loaded the app over HTTPS, requested camera permission, captured a photo and uploaded it. Live AI provider calls and physical-phone speech and camera behavior still need verification.

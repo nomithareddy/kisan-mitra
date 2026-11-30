@@ -332,3 +332,23 @@ def test_weather_dashboard_real_fields_with_mock_upstream():
             assert forecast["current"]["humidity"] == 65
             assert forecast["forecast"][0]["chance"] == 70
             assert forecast["mode"] == "live"
+
+
+def test_ai_assessment_uses_safe_actions_and_rejects_dosage(tmp_path):
+    response = {
+        "observations": "A few leaf spots appear elongated.",
+        "possibilities": ["Possible rice blast"],
+        "action_ids": ["compare_plants", "unknown_action"],
+    }
+    with patch.dict("os.environ", {"FARM_AI_PROVIDER": "openai", "OPENAI_API_KEY": "test-key"}):
+        with patch("app.intelligence.Provider.assess", return_value=response):
+            with TestClient(create_app(Store(tmp_path))) as client:
+                question = {"text": "My rice leaves have spots for three days."}
+                answer = client.post("/api/chat", json=question).json()["messages"][-1]
+                assert answer["mode"] == "ai"
+                assert "Preliminary AI observation" in answer["text"]
+                assert len(answer["assessment"]["next_steps"]) == 1
+                response["observations"] = "Use 20 ml per litre."
+                answer = client.post("/api/chat", json=question).json()["messages"][-1]
+                assert answer["mode"] == "fallback"
+                assert "20 ml" not in answer["text"]

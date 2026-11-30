@@ -97,6 +97,9 @@ COPY = {
 
 
 COPY.update({
+    "ai_observation": ("Preliminary AI observation: {observation}",
+                       "ఏఐ ప్రాథమిక పరిశీలన: {observation}",
+                       "एआई का शुरुआती आकलन: {observation}"),
     "sample_price": ("Example only: ₹{price} per quintal. This is demonstration data. Check e-NAM or your mandi before selling.",
                      "ఇది నమూనా మాత్రమే. క్వింటాలుకు ₹{price}. అమ్మే ముందు ఈ-నామ్ లేదా మీ మార్కెట్‌లో ధర చూడండి.",
                      "केवल उदाहरण: ₹{price} प्रति क्विंटल। यह प्रदर्शन का आँकड़ा है। बेचने से पहले ई-नाम या अपनी मंडी में भाव देखें।"),

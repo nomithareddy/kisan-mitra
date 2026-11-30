@@ -104,7 +104,7 @@ KISAN_TEST_WAV_DIR=/path/to/fixtures .venv/bin/python tests/runtime_smoke.py
 .venv/bin/python tests/browser_smoke.py /path/to/fixtures
 ```
 
-Clean audio fixtures verify actual recognition and playback through the optional profile in English, Telugu and Hindi. Default browser recognition is exercised with a test stub. Photo preview, capture, permissions and fallback use controlled browser camera sources. Actual device voices and noisy farm recordings may behave differently.
+Clean audio fixtures verify actual recognition and playback through the optional profile in English, Telugu and Hindi. Default browser recognition is exercised with a test stub. Photo preview, capture, permissions and fallback use controlled browser camera sources. The packaged Android app installed and launched on a Pixel emulator. An emulator-only HTTPS build also exercised native camera permission, capture and upload. Actual device voices and noisy farm recordings may behave differently.
 
 ## Known limitations
 
