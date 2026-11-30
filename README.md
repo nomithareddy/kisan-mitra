@@ -28,6 +28,8 @@ The first speech build downloads about 601 MB of checksum-verified speech models
 
 ### Android APK
 
+Download and install the demo-signed build directly. [Download Kisan Mitra APK](https://raw.githubusercontent.com/nomithareddy/kisan-mitra/main/submission/kisan-mitra.apk)
+
 Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_SDK_ROOT` to the SDK location if required. The APK declares a minimum Android API level of 23.
 
 ```sh
