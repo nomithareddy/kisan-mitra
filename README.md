@@ -2,6 +2,8 @@
 
 **Speak. Show. Solve.** Kisan Mitra is a voice-first agriculture assistant for small and marginal farmers in India. It was built for a livelihoods and small businesses hackathon. Farmers can describe symptoms, answer a spoken follow-up, optionally show their crop, and hear practical next steps in their language. The main flow works without an account or a form.
 
+Many farmers need timely help identifying crop problems and deciding what to do next. Typing and reading through menus can make mobile tools difficult to use in the field.
+
 ## Start the web app
 
 Run this command from the repository root with Docker Compose installed.
@@ -16,7 +18,7 @@ Open [Kisan Mitra on port 3000](http://localhost:3000). [Interactive API docs](h
 
 Open the web app in an install-capable browser and use **Install app** or the browser's **Add to Home Screen** command. Use localhost on the Docker machine or HTTPS on a remote device for installation, microphone, camera, and device location. The service worker caches only public app assets. History, media, and guidance need the running backend. Browser microphone recognition can depend on the browser vendor's online service.
 
-For a dependable keyless voice demo, build the optional local speech profile:
+For keyless recognition on the server, start the optional local speech profile.
 
 ```sh
 docker compose -f docker-compose.yml -f compose.speech.yml up --build
@@ -26,14 +28,14 @@ The first speech build downloads about 601 MB of checksum-verified speech models
 
 ### Android APK
 
-Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_SDK_ROOT` to the SDK location if required.
+Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_SDK_ROOT` to the SDK location if required. The APK declares a minimum Android API level of 23.
 
 ```sh
 ./android/build-apk.sh
 adb install -r android/build/kisan-mitra.apk
 ```
 
-Open the app and enter the public **HTTPS origin** of your Kisan Mitra installation. The APK shares the same web UI and backend. It can use the Android device's speech activity when available or the optional server speech profile. The phone must be able to reach the server and trust its TLS certificate. The APK creates its own browser session, so installing it creates separate history from Chrome. Demo signatures are for sideloading your build. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
+Open the app and enter a reachable **HTTPS origin** for your Kisan Mitra installation. The APK shares the same web UI and backend. It can use the Android device's speech activity when available or the optional server speech profile. The phone must trust the server's TLS certificate. History follows the APK's own WebView session. The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
 
 ## Demo and feature behavior
 
@@ -49,11 +51,19 @@ See the [two-to-three-minute judge guide](docs/demo-guide.md) for realistic spok
 | Government schemes | Official sources and general application guidance for PM-KISAN, PM Fasal Bima Yojana, Kisan Credit Card and Soil Health Card. Eligibility and application status remain with the relevant authority. |
 | History | Reopen or delete browser-scoped SQLite conversations, including context, advice and media previews. Replay previous advice. Original uploads and raw audio are discarded after processing. |
 
+### Keyless demo mode
+
+The default runs crop guidance with local rules and the bundled knowledge base. Live weather still uses Open-Meteo. A supported browser or Android speech service can handle voice input, and the optional local speech profile handles it on your server. Use the [ten demo scenarios](knowledge/scenarios.json) for questions about common crop problems and farm decisions.
+
 ## Optional AI
 
 Configure an `OPENAI_API_KEY` or `GEMINI_API_KEY` in the server environment. If both are available, `AI_PROVIDER` selects one. Set `AI_PROVIDER=ollama` and `OLLAMA_BASE_URL` for a reachable Ollama server with a compatible model. `APP_MODE=demo` explicitly keeps all crop guidance local. Use the values and examples in [`.env.example`](.env.example). The frontend indicates available AI mode and labels individual responses that used a model or fell back to local guidance. Model keys stay on the backend.
 
-Cloud AI mode sends crop context and, for an attached photo or video, up to three reduced JPEG frames to the chosen provider. The application keeps deterministic scheme, weather, price and storage operations outside model reasoning. Text guidance and visual assessments carry uncertainty. Serious symptoms or chemical decisions require a qualified local agriculture expert.
+When selected, a provider can receive the current crop report, selected context, and up to three reduced JPEG frames from an attached photo or video. The application keeps deterministic scheme, weather, price and storage operations outside model reasoning.
+
+## Responsible use
+
+Crop observations are preliminary. Consult a qualified local agriculture expert for serious symptoms or chemical treatment decisions. Sample mandi prices are labelled, and the official scheme authorities determine eligibility.
 
 ## Architecture
 
@@ -71,6 +81,8 @@ flowchart TD
     Phone --> Speech["Device or server text to speech"]
 ```
 
+The detailed architecture covers the request flow, Android permissions, Docker services, and SQLite storage. [Architecture](docs/architecture.md)
+
 ```text
 android/              Android activity, resources and reproducible APK build
 app/                  FastAPI, SQLAlchemy, speech, advisor and domain providers
@@ -79,6 +91,7 @@ frontend/             React, TypeScript, Vite, Tailwind, Lucide and PWA shell
 knowledge/            Crop references, scheme records and ten demo scenarios
 web/                  Shared browser voice, camera, locale and chat controller
 tests/                Pytest, browser and real-media smoke tests
+docs/architecture.md  Deployment, data flows, permissions and API reference
 docs/demo-guide.md    Judge walkthrough and language examples
 docker-compose.yml    Keyless default with frontend on port 3000
 compose.speech.yml    Optional server transcription and language detection
@@ -104,13 +117,18 @@ KISAN_TEST_WAV_DIR=/path/to/fixtures .venv/bin/python tests/runtime_smoke.py
 .venv/bin/python tests/browser_smoke.py /path/to/fixtures
 ```
 
-Clean audio fixtures verify actual recognition and playback through the optional profile in English, Telugu and Hindi. Default browser recognition is exercised with a test stub. Photo preview, capture, permissions and fallback use controlled browser camera sources. The packaged Android app installed and launched on a Pixel emulator. An emulator-only HTTPS build also exercised native camera permission, capture and upload. Actual device voices and noisy farm recordings may behave differently.
+Clean audio fixtures verify actual recognition and playback through the optional profile in English, Telugu and Hindi. Default browser recognition is exercised with a test stub. Photo preview, capture, permissions and fallback use controlled browser camera sources. The packaged Android app installed and launched on a Pixel emulator. An emulator-only HTTPS build also exercised native camera permission, capture and upload, and the approximate location permission prompt.
 
 ## Known limitations
 
 - Browser and Android speech availability varies by provider, installed voices, device locale and network. Physical-phone camera and microphone verification is still needed.
 - Keyless photo and video analysis uses limited colour and text evidence. A photo alone cannot reliably establish crop type, pathogen or severity. Some formats such as HEIC require conversion. Images are capped at 8 MB. Video is capped at 20 MB and 30 seconds.
 - Weather requires network access, and location matching is approximate. The keyless price examples are illustrative. Live market rates require a key. The optional model adapters require valid credentials or a reachable Ollama server for a live test.
-- Conversation history is scoped to each browser session, with no device synchronization. Offline PWA mode displays the shell. Extending coverage would benefit from local-language field trials, more crop cases, and more durable device storage when the network is unreliable.
+- Conversation history is scoped to each browser or WebView session. Offline PWA mode displays the app shell. Guidance, history and media previews require the running backend.
+
+## Future enhancements
+
+- Test speech with more regional accents and real farm recordings, and expand verified language and crop coverage.
+- Explore local draft storage for farmers who lose network access during a conversation.
 
 Crop references are listed in [the knowledge base](knowledge/crops.json). Scheme sources are listed in [government scheme records](knowledge/schemes.json). Weather comes from [Open-Meteo](https://open-meteo.com/en/docs), and live commodity records come from [data.gov.in](https://www.data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi). The hero image was generated for this project and depicts a fictional person.
