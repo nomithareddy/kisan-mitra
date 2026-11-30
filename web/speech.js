@@ -1,8 +1,8 @@
 export class SpeechError extends Error {}
 
-class LocalRecognition {
-  constructor() {
-    this.supported = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+class RecordedRecognition {
+  constructor(provider) {
+    this.provider = provider;
     this.cancelled = false;
   }
 
@@ -42,7 +42,7 @@ class LocalRecognition {
       if (!blob.size) throw new SpeechError("noSpeech");
       update("transcribing");
       this.controller = new AbortController();
-      const query = new URLSearchParams({language, fallback});
+      const query = new URLSearchParams({language, fallback, provider: this.provider});
       const response = await fetch(`/api/speech/transcribe?${query}`, {
         method: "POST", body: blob, signal: this.controller.signal,
       });
@@ -156,7 +156,7 @@ class AndroidRecognition {
 export class Speech {
   constructor(capabilities, onSpeaking, onPlaybackError) {
     this.capabilities = capabilities;
-    this.local = new LocalRecognition();
+    this.canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
     this.browser = new BrowserRecognition();
     this.onSpeaking = onSpeaking;
     this.onPlaybackError = onPlaybackError;
@@ -164,9 +164,10 @@ export class Speech {
 
   choices() {
     return [
-      ...(this.local.supported && this.capabilities.transcribe ? ["local"] : []),
+      ...(this.canRecord && this.capabilities.transcribe ? ["local"] : []),
       ...(androidPort ? ["android"] : []),
       ...(this.browser.supported ? ["browser"] : []),
+      ...(this.canRecord && this.capabilities.wispr ? ["wispr"] : []),
     ];
   }
 
@@ -175,13 +176,14 @@ export class Speech {
     const selected = choices.includes(provider) ? provider : choices[0];
     if (!selected) throw new SpeechError("voiceUnavailable");
     const active = {
-      local: () => new LocalRecognition(),
+      local: () => new RecordedRecognition("local"),
       android: () => new AndroidRecognition(),
       browser: () => new BrowserRecognition(),
+      wispr: () => new RecordedRecognition("wispr"),
     }[selected]();
     this.active = active;
     try {
-      return await active.run(selected === "local" ? language : locale, update, fallback);
+      return await active.run(active instanceof RecordedRecognition ? language : locale, update, fallback);
     } catch (error) {
       if (error.name === "NotAllowedError") throw new SpeechError("permission");
       if (error.name === "NotFoundError" || error.name === "NotReadableError") throw new SpeechError("voiceUnavailable");

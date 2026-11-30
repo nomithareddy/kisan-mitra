@@ -1,4 +1,4 @@
-"""Bounded media decoding, real sampled-frame colour analysis, and local speech."""
+"""Bounded media decoding, sampled-frame colour analysis, and server speech."""
 import io
 import json
 import os
@@ -12,7 +12,7 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .language_id import SpokenLanguageDetector
+from . import wispr
 
 Image.MAX_IMAGE_PIXELS = 24_000_000
 FFMPEG = shutil.which("ffmpeg")
@@ -34,6 +34,7 @@ class MediaError(ValueError):
 def capabilities():
     return {
         "transcribe": bool(WHISPER and MODEL.is_file() and FFMPEG),
+        "wispr": bool(FFMPEG and wispr.configured_key()),
         "synthesize": bool(ESPEAK and FFMPEG),
         "video": bool(FFMPEG and FFPROBE),
     }
@@ -132,14 +133,22 @@ def inspect(data, kind, include_frames=None):
         HEAVY_JOBS.release()
 
 
-class LocalSpeech:
+class ServerSpeech:
     def __init__(self, languages):
         self.languages = frozenset(languages)
         directory = os.environ.get("FARM_LANGUAGE_DATA")
-        self.detector = SpokenLanguageDetector(directory, languages) if directory else None
+        self.detector = None
+        if directory:
+            from .language_id import SpokenLanguageDetector
 
-    def transcribe(self, data, language, fallback="en"):
-        if not capabilities()["transcribe"]:
+            self.detector = SpokenLanguageDetector(directory, languages)
+
+    def transcribe(self, data, language, fallback="en", *, provider="local"):
+        key = wispr.configured_key() if provider == "wispr" else ""
+        local_available = capabilities()["transcribe"]
+        if provider == "wispr" and not (key and FFMPEG):
+            raise MediaError("wisprUnavailable")
+        if provider == "local" and not local_available:
             raise MediaError("unavailable")
         if not HEAVY_JOBS.acquire(blocking=False):
             raise MediaError("busy")
@@ -154,33 +163,42 @@ class LocalSpeech:
                 with wave.open(str(wav_path)) as wav_file:
                     samples = array("h", wav_file.readframes(wav_file.getnframes()))
                 if len(samples) < 2500 or max(map(abs, samples)) < 180:
-                    return {"text": "", "language": None, "provider": "local"}
-                if language == "auto" and self.detector:
-                    language = self.detector.detect(samples) or fallback
-                    if language == "la":
-                        # Latin is a known false detection on short farm replies in the local model.
-                        language = fallback
-                    if language not in self.languages:
-                        return {"text": "", "language": language, "provider": "local"}
-                # Whisper uses 50 encoder steps a second. Leave context for trailing silence
-                # without running a full 30-second window on every short reply.
-                minimum_context = 384 if language == "en" else 768
-                audio_context = min(1500, max(minimum_context, len(samples) // 320 + 128))
-                domain_hint = ["--prompt", FARM_VOCABULARY[language]] if language in FARM_VOCABULARY else []
-                threads = min(4, os.cpu_count() or 1)
-                prefix = Path(temp) / "transcript"
-                run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
-                     "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
-                     "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint],
-                    timeout=90)
-                result = json.loads(prefix.with_suffix(".json").read_text())
-                text = " ".join(part["text"].strip() for part in result.get("transcription", []))
-                if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):
-                    text = ""
-                return {"text": text[:1600], "language": result.get("result", {}).get("language"),
-                        "provider": "local"}
+                    return {"text": "", "language": None, "provider": provider}
+                if key:
+                    try:
+                        return wispr.transcribe(wav_path.read_bytes(), language, self.languages, key)
+                    except wispr.WisprError:
+                        if not local_available:
+                            raise MediaError("wisprUnavailable") from None
+                return self.transcribe_local(wav_path, samples, language, fallback)
         finally:
             HEAVY_JOBS.release()
+
+    def transcribe_local(self, wav_path, samples, language, fallback):
+        if language == "auto" and self.detector:
+            language = self.detector.detect(samples) or fallback
+            if language == "la":
+                # Latin is a known false detection on short farm replies in the local model.
+                language = fallback
+            if language not in self.languages:
+                return {"text": "", "language": language, "provider": "local"}
+        # Whisper uses 50 encoder steps a second. Leave context for trailing silence
+        # without running a full 30-second window on every short reply.
+        minimum_context = 384 if language == "en" else 768
+        audio_context = min(1500, max(minimum_context, len(samples) // 320 + 128))
+        domain_hint = ["--prompt", FARM_VOCABULARY[language]] if language in FARM_VOCABULARY else []
+        threads = min(4, os.cpu_count() or 1)
+        prefix = wav_path.with_name("transcript")
+        run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
+             "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
+             "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint],
+            timeout=90)
+        result = json.loads(prefix.with_suffix(".json").read_text())
+        text = " ".join(part["text"].strip() for part in result.get("transcription", []))
+        if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):
+            text = ""
+        return {"text": text[:1600], "language": result.get("result", {}).get("language"),
+                "provider": "local"}
 
     def synthesize(self, text, voice):
         if not capabilities()["synthesize"]:

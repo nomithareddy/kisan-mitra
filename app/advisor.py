@@ -23,7 +23,8 @@ CROPS = {
     "mango": ("mango|aam", "మామిడి", "आम की"),
 }
 SYMPTOMS = {
-    "spots": ("spot|spots|lesion|lesions|blight|daag|dhabbe|machalu", "మచ్చ|పొట్టు|అగ్గి తెగులు", "धब्ब|धबे|दाग|झुलसा|चित्ती"),
+    "spots": ("spot|spots|lesion|lesions|blight|daag|dhabbe|machalu",
+              "మచ్చ|పొట్టు|అగ్గి తెగులు|స్పాట్", "धब्ब|धबे|दाग|झुलसा|चित्ती"),
     "pest": ("pest|pests|insect|insects|holes|worms|caterpillar|whiteflies|aphids|keede|purugulu", "పురుగు|పురుగ|తెల్లదోమ|రంధ్ర", "कीड़|कीट|इल्ली|सफेद मक्खी|छेद"),
     "yellow": ("yellow|yellowing|peele|pasupu", "పసుపు|పస్పు|పచ్చగా మారి", "पील"),
     "wilt": ("wilt|wilting|drooping|dying|murjha", "వాడి", "मुरझ"),
@@ -71,6 +72,8 @@ FARM_LOCATION = re.compile(
     r"|(?:मेरा खेत|मेरा गाँव|నా పొలం|మా ఊరు)\s+(.{2,90})$"
 )
 NEGATIVE = re.compile(r"\b(?:no|not|without)\b|नहीं|नही|లేదు|లేవు|కాదు")
+# Telugu transcription can render the borrowed phrase “brown spots” with an extra r sound.
+TELUGU_BROWN_SPOTS = re.compile(r"బ్ర(?:్ర)?[ోౌ](?:న్|ం)\s*స్పర్(?:ట్|స్)")
 
 
 def contains(text, aliases):
@@ -85,7 +88,8 @@ def matches(text, choices):
 
 
 def clean(text):
-    return unicodedata.normalize("NFC", text).casefold().strip().rstrip(".?!।")
+    normalized = unicodedata.normalize("NFC", text).casefold().strip().rstrip(".?!।")
+    return TELUGU_BROWN_SPOTS.sub("బ్రౌన్ స్పాట్స్", normalized)
 
 
 def reply(language, key, kind="guidance", links=(), **values):

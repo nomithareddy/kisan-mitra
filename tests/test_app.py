@@ -76,6 +76,20 @@ class AdvisorTests(unittest.TestCase):
         self.assertIn("చల్లని సమయంలో", answer["text"])
         self.assertEqual(state["crop"], "rice")
 
+    def test_telugu_spoken_english_leaf_spots_reaches_duration_followup(self):
+        for report in ("వరి ఆకులపై బ్రౌన్ స్పాట్స్ ఉన్నాయి.",
+                       "మా పలం యొక్క వరి మొక్క ఆకులకు బ్రోన్ స్పర్ట్ ఉనైత",
+                       "వరి మొక్క ఆకులకు బ్ర్రోంస్పర్స్ ఉన్నై"):
+            with self.subTest(report=report):
+                followup, state = advise({}, report, "te")
+                self.assertEqual(state["crop"], "rice")
+                self.assertEqual(state["symptoms"], ["spots"])
+                self.assertEqual(state["pending"], "duration")
+                self.assertIn("ఎన్ని రోజుల", followup["text"])
+                answer, state = advise(state, "మూడు రోజల నంచి.", "te")
+                self.assertEqual(answer["kind"], "guidance")
+                self.assertIn("అగ్గి తెగులు", answer["text"])
+
     def test_telugu_brown_colour_does_not_imply_wheat(self):
         answer, state = advise({}, "ఆకులపై గోధుమ రంగు మచ్చలు ఉన్నాయి", "te")
         self.assertEqual(answer["kind"], "followup")

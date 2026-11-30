@@ -42,6 +42,8 @@ export const copy = {
     evidence: "Crop guidance", help: "Voice commands", commandIntro: "Say a command after tapping the microphone.",
     auto: "Detect the spoken language", fixed: "Use the selected language for speech recognition",
     mode: "Recognition language", localMode: "On this server", browserMode: "Browser speech service", androidMode: "Android voice typing",
+    wisprMode: "Wispr Flow (online)", wisprNotice: "Wispr Flow transcribes your recordings online.",
+    wisprUnavailable: "Wispr Flow is unavailable. In Language settings, try another speech provider, or use text.",
     provider: "Speech provider", dictate: "Use your device dictation or Wispr Flow in this field.",
   },
   te: {
@@ -88,6 +90,8 @@ export const copy = {
     evidence: "పంట సలహా", help: "మాటల ఆదేశాలు", commandIntro: "మైక్రోఫోన్ నొక్కి ఆదేశం చెప్పండి.",
     auto: "మాట్లాడే భాషను గుర్తించండి", fixed: "ఎంచుకున్న భాషలో మాటలను గుర్తించండి",
     mode: "మాటల గుర్తింపు భాష", localMode: "ఈ సర్వర్‌లో", browserMode: "బ్రౌజర్ మాటల సేవ",
+    wisprMode: "Wispr Flow (ఆన్‌లైన్)", wisprNotice: "మీ మాటలను రాతగా మార్చడానికి రికార్డింగ్ Wispr Flowకి పంపబడుతుంది.",
+    wisprUnavailable: "Wispr Flow అందుబాటులో లేదు. భాష సెట్టింగుల్లో మరో మాటల సేవ ఎంచుకోండి లేదా రాసి అడగండి.",
     provider: "మాటల సేవ", dictate: "ఇక్కడ మీ పరికర డిక్టేషన్ లేదా Wispr Flow వాడవచ్చు.",
   },
   hi: {
@@ -134,6 +138,8 @@ export const copy = {
     evidence: "फसल की सलाह", help: "बोलकर दिए जाने वाले निर्देश", commandIntro: "माइक्रोफोन दबाने के बाद निर्देश बोलें।",
     auto: "बोली गई भाषा पहचानें", fixed: "आवाज़ की पहचान चुनी गई भाषा में करें",
     mode: "आवाज़ पहचानने की भाषा", localMode: "इसी सर्वर पर", browserMode: "ब्राउज़र की आवाज़ सेवा",
+    wisprMode: "Wispr Flow (ऑनलाइन)", wisprNotice: "आपकी रिकॉर्डिंग लिखने के लिए Wispr Flow को भेजी जाती है।",
+    wisprUnavailable: "Wispr Flow उपलब्ध नहीं है। भाषा सेटिंग में दूसरी आवाज़ सेवा चुनें या लिखकर पूछें।",
     provider: "आवाज़ सेवा", dictate: "यहाँ डिवाइस की डिक्टेशन या Wispr Flow इस्तेमाल करें।",
   },
 };

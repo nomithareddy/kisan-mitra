@@ -31,9 +31,10 @@ def run():
         page.goto(BASE)
         expect(page.get_by_role("navigation", name="Navigation").locator("button")).to_have_count(5)
         expect(page.get_by_role("heading", name="Farm weather")).to_be_visible()
-        assert page.evaluate("navigator.serviceWorker.ready.then(registration => registration.active.state)") == "activated"
+        page.wait_for_function("navigator.serviceWorker.controller?.state === 'activated'")
         assert page.request.get(BASE + "/manifest.webmanifest").json()["display"] == "standalone"
-        assert page.request.get(BASE + "/api/config").json()["speech"]["transcribe"] is False
+        speech = page.request.get(BASE + "/api/config").json()["speech"]
+        assert not speech["transcribe"] and not speech["wispr"]
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         mic = page.locator(".mic:visible")
         mic.click()

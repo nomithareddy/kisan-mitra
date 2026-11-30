@@ -45,6 +45,7 @@ let languages = [
 ];
 let adviceMode = "demo";
 let speech = new Speech({}, speaking, showError);
+const recognitionProvider = languagePicker => languagePicker && speech.choices().includes("local") ? "local" : state.provider;
 
 function speaking(value) {
   state.speaking = value;
@@ -202,7 +203,7 @@ function modalContent() {
       body: `<p class="dialog-note">${escape(t("languageHint"))}</p>
       <div class="dialog-actions">${button(t("chooseVoice"), "mic", "language-mic", "primary")}${rows}</div>
       <details><summary>${escape(t("mode"))}</summary>
-        ${choices.includes("local") ? `<label class="setting">${escape(t("mode"))}
+        ${choices.some(provider => provider === "local" || provider === "wispr") ? `<label class="setting">${escape(t("mode"))}
           <select data-setting="automatic"><option value="false" ${!state.automatic ? "selected" : ""}>${escape(t("fixed"))}</option>
           <option value="true" ${state.automatic ? "selected" : ""}>${escape(t("auto"))}</option></select></label>` : ""}
         ${choices.length ? `<label class="setting">${escape(t("provider"))}<select data-setting="provider">
@@ -265,7 +266,8 @@ function render() {
     <dialog aria-labelledby="dialog-title"></dialog>
   `;
   if (state.view === "history") {
-    document.querySelector("footer").insertAdjacentHTML("afterbegin", button(t("micCaption"), "mic", "mic"));
+    document.querySelector("footer").insertAdjacentHTML("afterbegin",
+      `${button(t("micCaption"), "mic", "mic")}<span id="history-voice-status" aria-live="polite" hidden></span>`);
   }
   if (state.modal) renderDialog();
   updateStatus();
@@ -290,9 +292,15 @@ function renderDialog() {
 
 function updateStatus() {
   const status = state.busy || (state.recording ? "tapDone" : state.preparing ? "transcribing" : state.speaking ? "speaking" : "micCaption");
-  for (const element of document.querySelectorAll("#voice-status, #dialog-status, #dock-status")) {
-    const defaultText = status === "micCaption" && element.id !== "voice-status" ? "" : t(status);
-    const text = element.id === "dock-status" && state.error ? t(state.error) : defaultText;
+  for (const element of document.querySelectorAll("#voice-status, #dialog-status, #dock-status, #history-voice-status")) {
+    let text = t(status);
+    if (status === "micCaption") {
+      const selected = element.id === "dialog-status" ? state.modal === "language" && recognitionProvider(true) : state.provider;
+      if (selected === "wispr") text = t("wisprNotice");
+      else if (element.id !== "voice-status") text = "";
+    }
+    if (element.id === "dock-status" && state.error) text = t(state.error);
+    if (element.id === "history-voice-status") element.hidden = !text;
     if (element.textContent !== text) element.textContent = text;
   }
   for (const element of document.querySelectorAll("#voice-error, #dialog-error, #history-error")) {
@@ -431,7 +439,7 @@ async function record(languagePicker = false) {
   speech.halt();
   speech.unlock();
   const entry = language(state.automatic && !languagePicker ? conversationLanguage() : state.lang);
-  const chosen = languagePicker && speech.choices().includes("local") ? "local" : state.provider;
+  const chosen = recognitionProvider(languagePicker);
   const mode = state.automatic || languagePicker ? "auto" : state.lang;
   const token = ++gesture;
   state.preparing = true;
@@ -697,6 +705,8 @@ root.addEventListener("change", event => {
   } else if (setting === "provider") {
     state.provider = event.target.value;
     local.set("km-provider", state.provider);
+    resetFeedback();
+    updateStatus();
   } else if (event.target.type === "file") {
     const file = event.target.files[0];
     event.target.value = "";
@@ -714,7 +724,9 @@ const configResults = await Promise.allSettled([api("/api/languages"), api("/api
 if (configResults[0].status === "fulfilled") languages = configResults[0].value;
 if (configResults[1].status === "fulfilled") {
   adviceMode = configResults[1].value.mode;
-  state.provider ||= configResults[1].value.speech_preference;
   speech = new Speech(configResults[1].value.speech, speaking, showError);
 }
+const providers = speech.choices();
+state.provider = [state.provider, configResults[1].value?.speech_preference, providers[0]]
+  .find(provider => providers.includes(provider));
 render();

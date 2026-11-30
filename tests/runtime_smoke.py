@@ -34,7 +34,8 @@ def audio(text, language):
 
 
 def run():
-    assert all(request("/api/config")["speech"].values())
+    speech = request("/api/config")["speech"]
+    assert all(speech[feature] for feature in ("transcribe", "synthesize", "video"))
     for language, (question, response, expected) in CASES.items():
         chat = request("/api/conversations", {"language": language})
         path = "/api/conversations/" + chat["id"]

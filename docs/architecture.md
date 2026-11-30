@@ -13,6 +13,7 @@ flowchart LR
     API["FastAPI"]
     Store[("SQLite conversations volume")]
     Media["Speech and media processing"]
+    Wispr["Optional Wispr Flow STT"]
     Advisor["Advisor and crop knowledge"]
     Services["Weather and market services"]
     Model["Optional vision and text provider"]
@@ -24,6 +25,7 @@ flowchart LR
     Web -->|Same-origin API requests| API
     API --> Store
     API --> Media
+    Media -->|Configured Wispr transcription| Wispr
     API --> Advisor
     Advisor --> Services
     Advisor -->|Optional crop assessment| Model
@@ -36,8 +38,8 @@ flowchart LR
 
 ## From speech to a reply
 
-1. The web client reads supported languages and runtime capabilities from `/api/languages` and `/api/config`. It uses a supported recognition preference when set. The default order is server-side transcription when available, the Android speech activity when available, then browser speech recognition. Each option depends on the device capabilities and permissions.
-2. For server-side recognition, the client records audio and sends it to `/api/speech/transcribe`. FFmpeg normalizes the audio. The optional detector selects a spoken language in automatic mode, or the user can choose a fixed recognition language. Whisper produces the transcript. Browser and Android recognizers supply transcripts from their own speech services.
+1. The web client reads the language registry and speech capabilities from `/api/languages` and `/api/config`. A supported device preference takes priority, followed by the server setting. The default order is local Whisper, Android's speech activity, then browser speech recognition where available. The server offers Wispr when `SPEECH_PROVIDER=wispr`, `WISPR_API_KEY`, and FFmpeg are configured. Wispr authenticates the key on each transcription.
+2. The client records a short clip for either server-side provider and sends it to `/api/speech/transcribe` on the same origin. FFmpeg normalizes the clip to 16 kHz mono PCM WAV. Whisper can use the optional local language detector. Wispr receives the clip and language candidates over HTTPS. If the Wispr request fails, the backend reuses the WAV with Whisper when installed. The response includes the provider that handled the clip and any reported language. Browser and Android recognizers supply transcripts from their own services. [Server processing](../app/media.py) · [Wispr REST adapter](../app/wispr.py)
 3. The client handles navigation commands such as reopening history. It sends farming questions to the conversation API. FastAPI checks the request and chooses the reply language using transcript script, recognition metadata, and the conversation's language preference. English, Telugu, and Hindi have end-to-end guidance. The remaining scheduled languages display fallback messaging.
 4. The advisor reads previous conversation state, classifies the request, and extracts farm context. It asks for missing information or returns guidance from the local knowledge base, scheme records, or a weather or market service. For supported crop assessments, an optional model can add preliminary observations and select actions from a predefined list. Invalid model responses and provider errors fall back to local guidance.
 5. FastAPI saves the turn and returns the new conversation state. The client displays the response and speaks it using a matching device voice when available or the `/api/speech` endpoint, which synthesizes MP3 audio with eSpeak NG and FFmpeg.
@@ -60,6 +62,7 @@ Default crop guidance runs with local rules and knowledge. Set `APP_MODE=demo` t
 
 - SQLAlchemy uses SQLite at `/data/conversations.sqlite3` in the default Docker deployment. An HTTP-only, SameSite Strict cookie scopes each browser's conversations and previews. Android has a separate WebView cookie store. Deleting a conversation removes its SQLite records and previews together. A per-conversation revision prevents concurrent updates from silently overwriting each other. [Storage](../app/store.py) · [Session middleware](../app/server.py)
 - The server persists transcripts, advice, extracted context, and reduced attachment previews. Original audio and media are discarded after server processing. Android can temporarily stage camera captures in its app cache. [Media processing](../app/media.py) · [Android capture provider](../android/src/in/kisanmitra/app/CaptureProvider.java)
+- When Wispr is selected, the UI identifies online transcription before recording. The backend sends audio, language settings, and a static app identifier to Wispr. The operator supplies the API key to the backend environment. [Wispr request schema](https://api-docs.wisprflow.ai/request_schema) · [Environment settings](../.env.example)
 - The Android WebView restricts in-app navigation and its speech bridge to the configured HTTPS origin. Camera, microphone, and approximate location access are checked against Android permissions. [Android activity](../android/src/in/kisanmitra/app/MainActivity.java)
 - The service worker caches public build assets for the offline shell. History, advice, and media previews come from the running API. [Service worker](../frontend/src/sw.template.js)
 

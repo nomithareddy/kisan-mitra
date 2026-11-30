@@ -3,6 +3,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 import json
 
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from . import knowledge, services
 from .advisor import advise
-from .media import LocalSpeech, MediaError, capabilities, inspect
+from .media import MediaError, ServerSpeech, capabilities, inspect
 from .store import Store
 
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
@@ -202,7 +203,7 @@ def create_app(store=None, speech=None):
     @asynccontextmanager
     async def lifespan(application):
         application.state.store = store or Store(os.getenv("FARM_DATA", "data"), os.getenv("DATABASE_URL") or None)
-        application.state.speech = speech or LocalSpeech(LANGUAGES)
+        application.state.speech = speech or ServerSpeech(LANGUAGES)
         try:
             yield
         finally:
@@ -224,8 +225,11 @@ def create_app(store=None, speech=None):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self)"
         if request.url.path.startswith("/api"):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path == "/sw.js":
+            response.headers["Cache-Control"] = "no-cache"
         if hasattr(request.state, "owner"):
             response.set_cookie(COOKIE, request.state.owner, httponly=True, samesite="strict",
                                 secure=request.url.scheme == "https", max_age=31_536_000)
@@ -243,7 +247,7 @@ def create_app(store=None, speech=None):
     @application.exception_handler(MediaError)
     async def invalid_media(_, exc):
         code = str(exc)
-        return JSONResponse({"error": code}, status_code=503 if code in {"busy", "unavailable"} else 422)
+        return JSONResponse({"error": code}, status_code=503 if code in {"busy", "unavailable", "wisprUnavailable"} else 422)
 
     @application.get("/api/health")
     def health():
@@ -254,10 +258,14 @@ def create_app(store=None, speech=None):
         from .intelligence import provider
         owner(request)
         selected = provider()
-        preference = os.getenv("SPEECH_PROVIDER", "")
-        return {"speech": capabilities(), "mode": "ai" if selected else "demo",
+        speech_options = capabilities()
+        preferences = {"local", "browser", "android"}
+        if speech_options["wispr"]:
+            preferences.add("wispr")
+        preference = os.getenv("SPEECH_PROVIDER", "").strip().lower()
+        return {"speech": speech_options, "mode": "ai" if selected else "demo",
                 "provider": selected.name if selected else None,
-                "speech_preference": preference if preference in {"local", "browser", "android"} else None}
+                "speech_preference": preference if preference in preferences else None}
 
     @application.get("/api/languages")
     @application.get("/languages.json", include_in_schema=False)
@@ -311,10 +319,12 @@ def create_app(store=None, speech=None):
 
     @application.post("/api/speech/transcribe", openapi_extra=BINARY_REQUEST)
     @application.post("/api/transcribe", include_in_schema=False)
-    async def transcribe(request: Request, language_code: str = Query("en", alias="language"), fallback: str = "en"):
+    async def transcribe(request: Request, language_code: str = Query("en", alias="language"), fallback: str = "en",
+                         provider: Literal["local", "wispr"] = "local"):
         code = language_code if language_code == "auto" else language(language_code)
         data = await bounded_body(request, 8_000_000)
-        return await run_in_threadpool(request.app.state.speech.transcribe, data, code, language(fallback))
+        options = {"provider": "wispr"} if provider == "wispr" else {}
+        return await run_in_threadpool(request.app.state.speech.transcribe, data, code, language(fallback), **options)
 
     def checked_kind(kind):
         if kind not in {"image", "video"}:

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: kisan-mitra
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./docker/render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_MODE
+        value: demo
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"

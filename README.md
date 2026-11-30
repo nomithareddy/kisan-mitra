@@ -26,6 +26,12 @@ docker compose -f docker-compose.yml -f compose.speech.yml up --build
 
 The first speech build downloads about 601 MB of checksum-verified speech models and compiles whisper.cpp. This profile sends recorded audio to your own server for recognition and runs without an external speech API at runtime. If the device lacks a matching local voice, the backend supplies eSpeak NG audio.
 
+### Optional Wispr Flow transcription
+
+The microphone can use Wispr Flow's Voice Interface REST API when your organization has approved API access. Set `SPEECH_PROVIDER=wispr` and `WISPR_API_KEY` in your server environment or a local `.env` file and restart Compose. The key is passed only to the backend. On the app, open **Language → Recognition language → Speech provider** to check or select **Wispr Flow (online)**. The unconfigured Docker demo uses the available browser, Android, or local speech provider. [Wispr API setup](https://api-docs.wisprflow.ai/quickstart) · [Environment settings](.env.example)
+
+The app sends each recording to FastAPI. FFmpeg converts it to 16 kHz mono WAV and `app/wispr.py` sends it to Wispr with server-side authentication. Fixed mode supplies the selected language. Automatic mode supplies English, Hindi, and Telugu as candidates and uses Wispr's returned language alongside the transcript to choose the reply. Try fixed mode if automatic detection is unreliable for your speech. Kisan Mitra generates the farming guidance and reads it aloud. On a Wispr service error the same recording goes to Whisper if the local speech profile is installed. Otherwise the app directs the farmer to another speech provider or text. [Wispr REST contract](https://api-docs.wisprflow.ai/rest_api_transcribe) · [Provider adapter](app/wispr.py) · [Microphone integration](web/speech.js)
+
 ### Android APK
 
 Download and install the demo-signed build directly. [Download Kisan Mitra APK](https://raw.githubusercontent.com/nomithareddy/kisan-mitra/main/submission/kisan-mitra.apk)
@@ -37,7 +43,17 @@ Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 
 adb install -r android/build/kisan-mitra.apk
 ```
 
-Open the app and enter a reachable **HTTPS origin** for your Kisan Mitra installation. The APK shares the same web UI and backend. It can use the Android device's speech activity when available or the optional server speech profile. The phone must trust the server's TLS certificate. History follows the APK's own WebView session. The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
+Open the app and enter a reachable **HTTPS origin** for your Kisan Mitra installation. The APK shares the web UI, backend, and available speech providers. Android device speech and WebView microphone access depend on device support and permission. The phone must trust the server's TLS certificate. History follows the APK's own WebView session. The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
+
+### Host a public demo on Render
+
+Create a Blueprint in Render and connect the GitHub branch containing `render.yaml`. The Blueprint provisions one Free Docker web service in Singapore. After a successful deploy, open its HTTPS URL in a supported browser or enter it in the Android APK. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Deployment configuration](render.yaml)
+
+For a manual deployment from the public repository URL, create a Docker Web Service with the same Free plan and region. Set the Dockerfile path to `./docker/render.Dockerfile`, the health check to `/api/health`, and the environment variables to the values in the Blueprint. [Render Web Services](https://render.com/docs/web-services)
+
+The hosted build serves the PWA and API from one origin. It uses browser or Android speech recognition and server-side eSpeak for spoken replies. It starts without API keys. Use the local Docker speech profile for keyless Whisper transcription. [Render Dockerfile](docker/render.Dockerfile)
+
+Render Free idles after 15 minutes and can take about a minute to wake up. Its SQLite chats and stored crop previews reset when the instance sleeps, restarts, or redeploys. [Render Free limits](https://render.com/docs/free)
 
 ## Demo and feature behavior
 
@@ -120,6 +136,8 @@ KISAN_TEST_WAV_DIR=/path/to/fixtures .venv/bin/python tests/runtime_smoke.py
 ```
 
 Clean audio fixtures verify actual recognition and playback through the optional profile in English, Telugu and Hindi. Default browser recognition is exercised with a test stub. Photo preview, capture, permissions and fallback use controlled browser camera sources. The packaged Android app installed and launched on a Pixel emulator. An emulator-only HTTPS build also exercised native camera permission, capture and upload, and the approximate location permission prompt.
+
+The Wispr regression tests exercise opt-in, actual FFmpeg conversion, the outbound request schema, application reply language, and failure handling with a mocked Wispr response. Install FFmpeg on the test host to run the conversion cases. Verifying live API transcription and language accuracy requires an approved Wispr account and real speech in each language.
 
 ## Known limitations
 
