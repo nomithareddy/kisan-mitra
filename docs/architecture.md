@@ -1,6 +1,6 @@
 # Kisan Mitra architecture
 
-Kisan Mitra uses one web application and one API. The browser can install the web app as a PWA. The Android APK opens the same app in a Java WebView and adds access to supported Android speech, camera, file picker, and location features. Startup and test instructions are in the [README](../README.md).
+Kisan Mitra uses one web application and one API. The browser can install the web app as a PWA. The Android APK opens the hosted demo in a Java WebView by default and adds access to supported Android speech, camera, file picker, and location features. Users can choose another HTTPS installation with the **Server** button. Startup and test instructions are in the [README](../README.md).
 
 ## Deployment topology
 

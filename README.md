@@ -37,7 +37,9 @@ Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 
 adb install -r android/build/kisan-mitra.apk
 ```
 
-Open the app and enter a reachable **HTTPS origin** for your Kisan Mitra installation. The APK shares the same web UI and backend. It can use the Android device's speech activity when available or the optional server speech profile. The phone must trust the server's TLS certificate. History follows the APK's own WebView session. The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
+The app opens the hosted Kisan Mitra demo automatically. Use **Server** inside the APK to switch to another installation with a trusted HTTPS certificate. The APK shares the web UI, backend, and available speech providers. Android device speech and WebView microphone access depend on device support and permission. History follows the APK's own WebView session. [Hosted demo](https://kisan-mitra-928c.onrender.com)
+
+The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
 
 ## Demo and feature behavior
 

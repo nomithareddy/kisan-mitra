@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 public final class MainActivity extends Activity {
+    private static final Uri HOSTED_ORIGIN = Uri.parse("https://kisan-mitra-928c.onrender.com");
     private static final int PICK_FILE = 31;
     private static final int WEB_PERMISSIONS = 32;
     private static final int RECOGNIZE = 33;
@@ -85,8 +86,8 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         origin = parseOrigin(getPreferences(MODE_PRIVATE).getString("origin", ""));
-        if (origin != null) web.loadUrl(origin.toString());
-        else chooseServer();
+        if (origin == null) origin = HOSTED_ORIGIN;
+        web.loadUrl(origin.toString());
     }
 
     private static Uri parseOrigin(String input) {

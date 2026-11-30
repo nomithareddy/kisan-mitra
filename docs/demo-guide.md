@@ -16,4 +16,4 @@ Allow about two and a half minutes. Start the local speech profile before presen
 | Telugu | నా పొలంలో వరి పంట ఉంది. ఆకుల మీద నల్ల మచ్చలు కనిపిస్తున్నాయి. | మూడు రోజులుగా ఈ సమస్య ఉంది. |
 | Hindi | मेरे खेत में धान की फसल है। पत्तियों पर काले धब्बे हैं। | यह समस्या तीन दिन पहले शुरू हुई। |
 
-More questions are in [the ten-scenario demo pack](../knowledge/scenarios.json). For the APK, configure the HTTPS address before the demo. If live forecasts are unavailable, use the crop case or a clearly labelled sample price.
+More questions are in [the ten-scenario demo pack](../knowledge/scenarios.json). The APK opens the [hosted demo](https://kisan-mitra-928c.onrender.com) automatically. Use its **Server** button for a different HTTPS installation. If live forecasts are unavailable, use the crop case or a clearly labelled sample price.
