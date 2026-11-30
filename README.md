@@ -24,7 +24,7 @@ For keyless recognition on the server, start the optional local speech profile.
 docker compose -f docker-compose.yml -f compose.speech.yml up --build
 ```
 
-The first speech build downloads about 601 MB of checksum-verified speech models and compiles whisper.cpp. This profile sends recorded audio to your own server for recognition and runs without an external speech API at runtime. If the device lacks a matching local voice, the backend supplies eSpeak NG audio.
+The first speech build downloads about 601 MB of checksum-verified speech models and compiles whisper.cpp. This profile sends recorded audio to your own server for recognition and runs without an external speech API at runtime. For replies, Kisan Mitra prefers the installed Samantha voice for English and Geeta for Telugu when available. If the device lacks a matching local voice, the backend supplies eSpeak NG audio.
 
 ### Optional Wispr Flow transcription
 

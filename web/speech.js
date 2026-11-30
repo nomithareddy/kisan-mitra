@@ -1,5 +1,7 @@
 export class SpeechError extends Error {}
 
+const REPLY_VOICES = {en: "Samantha", te: "Geeta"};
+
 class RecordedRecognition {
   constructor(provider) {
     this.provider = provider;
@@ -215,8 +217,11 @@ export class Speech {
   nativeVoice(language, locale) {
     const voices = window.speechSynthesis?.getVoices() || [];
     const matching = voices.filter(voice => voice.lang.toLowerCase().split(/[-_]/)[0] === language);
-    return matching.find(voice => voice.localService && voice.lang.toLowerCase() === locale.toLowerCase())
-      || matching.find(voice => voice.localService) || (!this.capabilities.synthesize && matching[0]);
+    const local = matching.filter(voice => voice.localService);
+    const preferred = REPLY_VOICES[language];
+    return local.find(voice => voice.name === preferred)
+      || local.find(voice => voice.lang.toLowerCase() === locale.toLowerCase())
+      || local[0] || (!this.capabilities.synthesize && matching[0]);
   }
 
   async speak(text, language, locale) {
@@ -232,7 +237,7 @@ export class Speech {
     const native = this.nativeVoice(language, locale);
     if (native || (!this.capabilities.synthesize && window.SpeechSynthesisUtterance)) {
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = locale;
+      utterance.lang = native?.lang || locale;
       if (native) utterance.voice = native;
       utterance.rate = 0.91;
       utterance.onstart = () => {

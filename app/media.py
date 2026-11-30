@@ -203,7 +203,7 @@ class ServerSpeech:
     def synthesize(self, text, voice):
         if not capabilities()["synthesize"]:
             raise MediaError("unavailable")
-        wav = run([ESPEAK, "-b", "1", "-s", "150", "-v", voice, "--stdout", "--stdin"],
+        wav = run([ESPEAK, "-b", "1", "-s", "150", "-v", f"{voice}+f3", "--stdout", "--stdin"],
                   data=text.encode("utf-8"))
         return run([FFMPEG, "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1",
                     "-c:a", "libmp3lame", "-b:a", "40k", "-f", "mp3", "pipe:1"], data=wav)
