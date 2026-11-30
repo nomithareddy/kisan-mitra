@@ -15,6 +15,7 @@ import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -42,6 +43,7 @@ public final class MainActivity extends Activity {
     private static final int WEB_PERMISSIONS = 32;
     private static final int RECOGNIZE = 33;
     private static final int NATIVE_CAPTURE = 34;
+    private static final int WEB_LOCATION = 35;
     private WebView web;
     private Uri origin;
     private WebMessagePort channel;
@@ -52,6 +54,8 @@ public final class MainActivity extends Activity {
     private PermissionRequest pendingPermission;
     private File captureFile;
     private Uri captureUri;
+    private GeolocationPermissions.Callback pendingLocation;
+    private String locationOrigin;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -182,6 +186,23 @@ public final class MainActivity extends Activity {
             if (request == pendingPermission) pendingPermission = null;
         }
 
+        @Override public void onGeolocationPermissionsShowPrompt(String site, GeolocationPermissions.Callback callback) {
+            if (!sameOrigin(Uri.parse(site)) || pendingLocation != null) {
+                callback.invoke(site, false, false);
+            } else if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                callback.invoke(site, true, false);
+            } else {
+                pendingLocation = callback;
+                locationOrigin = site;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, WEB_LOCATION);
+            }
+        }
+
+        @Override public void onGeolocationPermissionsHidePrompt() {
+            pendingLocation = null;
+            locationOrigin = null;
+        }
+
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (picker != null) picker.onReceiveValue(null);
             picker = callback;
@@ -267,6 +288,13 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
+        if (code == WEB_LOCATION && pendingLocation != null) {
+            boolean allowed = sameOrigin(Uri.parse(locationOrigin))
+                    && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            pendingLocation.invoke(locationOrigin, allowed, false);
+            pendingLocation = null;
+            locationOrigin = null;
+        }
         if (code == NATIVE_CAPTURE && pendingChooser != null) {
             WebChromeClient.FileChooserParams params = pendingChooser;
             pendingChooser = null;
@@ -356,6 +384,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         closeChannel();
         if (pendingPermission != null) pendingPermission.deny();
+        if (pendingLocation != null) pendingLocation.invoke(locationOrigin, false, false);
         if (picker != null) picker.onReceiveValue(null);
         web.destroy();
         super.onDestroy();
