@@ -1,0 +1,8 @@
+{
+  "name": "kisan-mitra-web",
+  "private": true,
+  "type": "module",
+  "scripts": {"dev":"vite --host 0.0.0.0 --port 3000","build":"tsc --noEmit && vite build"},
+  "dependencies": {"lucide-react":"0.511.0","react":"19.1.0","react-dom":"19.1.0"},
+  "devDependencies": {"@types/react":"19.1.4","@types/react-dom":"19.1.5","@tailwindcss/vite":"4.1.7","tailwindcss":"4.1.7","typescript":"5.8.3","vite":"6.4.3"}
+}

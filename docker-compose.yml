@@ -1,18 +1,44 @@
 services:
   kisan-mitra:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
     ports:
       - "${APP_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     environment:
       FARM_DATA: /data
+      DATABASE_URL: "${DATABASE_URL:-}"
       FARM_WEATHER: "${FARM_WEATHER:-1}"
       MARKET_API_KEY: "${MARKET_API_KEY:-}"
+      APP_MODE: "${APP_MODE:-auto}"
+      SPEECH_PROVIDER: "${SPEECH_PROVIDER:-}"
+      AI_PROVIDER: "${AI_PROVIDER:-}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-}"
+      FARM_AI_PROVIDER: "${FARM_AI_PROVIDER:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-}"
+      OLLAMA_URL: "${OLLAMA_URL:-}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-}"
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - conversations:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/health', timeout=3)"]
-      interval: 10s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
       timeout: 4s
-      retries: 5
+      retries: 10
+
 volumes:
   conversations:

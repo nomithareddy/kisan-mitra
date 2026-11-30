@@ -95,7 +95,7 @@ def video_frames(data):
         return frames
 
 
-def inspect(data, kind):
+def inspect(data, kind, include_frames=None):
     if not HEAVY_JOBS.acquire(blocking=False):
         raise MediaError("busy")
     try:
@@ -115,8 +115,19 @@ def inspect(data, kind):
         preview = io.BytesIO()
         frames[0].thumbnail((640, 640))
         frames[0].save(preview, format="JPEG", quality=79)
-        return preview.getvalue(), {"count": len(frames), "pct": ratio,
-                                    "unclear": coloured_total < pixels * .12}
+        result = preview.getvalue(), {"count": len(frames), "pct": ratio,
+                                      "unclear": coloured_total < pixels * .12}
+        if include_frames is None:
+            return result
+        encoded = []
+        if include_frames:
+            encoded.append(preview.getvalue())
+            for frame in frames[1:3]:
+                frame.thumbnail((640, 640))
+                output = io.BytesIO()
+                frame.save(output, format="JPEG", quality=79)
+                encoded.append(output.getvalue())
+        return (*result, encoded)
     finally:
         HEAVY_JOBS.release()
 
@@ -146,6 +157,9 @@ class LocalSpeech:
                     return {"text": "", "language": None, "provider": "local"}
                 if language == "auto" and self.detector:
                     language = self.detector.detect(samples) or fallback
+                    if language == "la":
+                        # Latin is a known false detection on short farm replies in the local model.
+                        language = fallback
                     if language not in self.languages:
                         return {"text": "", "language": language, "provider": "local"}
                 # Whisper uses 50 encoder steps a second. Leave context for trailing silence

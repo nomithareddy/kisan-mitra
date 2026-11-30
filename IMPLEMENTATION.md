@@ -7,3 +7,12 @@
 - [x] Phase 4. Verify a clean startup, multilingual flows, and submission readiness.
 
 Verification covered 13 application tests, two-turn audio input and synthesized responses in English, Hindi and Telugu, photo and video processing, SQLite history, and a public Git clone run with Docker Compose and no environment file. The audio checks used clean prerecorded clips. Field recordings and physical handset microphone behavior remain to be validated.
+
+## Specification completion and mobile packaging
+
+- [x] Migrate the HTTP/API and build layers while preserving saved conversations and voice/media flows.
+- [x] Complete agriculture services, demo fixtures, AI adapters, safety and retention controls.
+- [x] Rework mobile navigation, installable PWA and Android packaging.
+- [x] Verify the default startup, PWA shell and automated flows. Verify signature, install and launch for the Android APK.
+
+The rollout passed 22 Pytest cases, the default browser speech mock and PWA offline check, real audio recognition and synthesis with fixture recordings in three languages, browser camera checks, and real FFmpeg video frame extraction. OpenAI, Gemini, Ollama, a physical phone, and an APK connection to a public HTTPS host still need live verification.

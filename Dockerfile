@@ -25,19 +25,23 @@ RUN mkdir /model/language-id \
        '3f1504000353f1da5015ae0df0bdae8d1fd7064680e45a8c9cb02740d78c4fa9  lid-ecapa-voxlingua107.int8.onnx' \
        '8be3791b6a1dfe2db769f32e93d6e7571a42662f3336a33ad837409745d5af04  lid-labels.txt' | sha256sum -c -
 
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates espeak-ng ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --uid 10001 farmer && install -d -o farmer /data
-COPY --from=speech /speech/build/bin/whisper-cli /usr/local/bin/whisper-cli
-COPY --from=model /model/ggml-large-v3-turbo-q5_0.bin /opt/whisper/ggml-large-v3-turbo-q5_0.bin
-COPY --from=model /model/language-id /opt/language-id
-ENV HOME=/home/farmer FARM_WHISPER_MODEL=/opt/whisper/ggml-large-v3-turbo-q5_0.bin FARM_LANGUAGE_DATA=/opt/language-id FARM_DATA=/data PYTHONUNBUFFERED=1
+ENV HOME=/home/farmer FARM_DATA=/data PYTHONUNBUFFERED=1
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app app
 COPY web web
+COPY knowledge knowledge
 USER farmer
-EXPOSE 3000
+EXPOSE 8000
 CMD ["python", "-m", "app.server"]
+
+FROM runtime AS with-local-speech
+COPY --from=speech /speech/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=model /model/ggml-large-v3-turbo-q5_0.bin /opt/whisper/ggml-large-v3-turbo-q5_0.bin
+COPY --from=model /model/language-id /opt/language-id
+ENV FARM_WHISPER_MODEL=/opt/whisper/ggml-large-v3-turbo-q5_0.bin FARM_LANGUAGE_DATA=/opt/language-id

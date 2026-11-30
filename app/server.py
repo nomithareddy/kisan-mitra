@@ -1,15 +1,19 @@
-"""Keyless HTTP entry point. Static UI and JSON API share one origin."""
-import json
-import mimetypes
+"""FastAPI gateway for the same-origin browser and Android clients."""
 import os
 import re
-from http import HTTPStatus
-from http.cookies import SimpleCookie
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
-from urllib.parse import parse_qs, urlsplit
+import json
 
+import uvicorn
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, model_validator
+
+from . import knowledge, services
 from .advisor import advise
 from .media import LocalSpeech, MediaError, capabilities, inspect
 from .store import Store
@@ -17,15 +21,20 @@ from .store import Store
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
 LANGUAGE_CONFIG = json.loads((WEB_ROOT / "languages.json").read_text())
 LANGUAGES = {entry[0]: entry for entry in LANGUAGE_CONFIG if len(entry) > 4 and entry[4]}
-ID = r"[0-9a-f]{32}"
 COOKIE = "kisan_browser"
-TOPICS = {"crop", "weather", "market", "scheme", "water", "soil", "seed"}
+ID = re.compile(r"[0-9a-f]{32}")
+TOPICS = {"crop", "weather", "market", "scheme", "water", "soil", "seed", "harvest", "organic"}
 REPLY_SCRIPTS = {"te": re.compile(r"[\u0c00-\u0c7f]"), "hi": re.compile(r"[\u0900-\u097f]")}
 ACKNOWLEDGEMENT = re.compile(r"(?:ok(?:ay)?|yes|no|hmm+|thanks|thank you)[.!?\s]*", re.I)
 
 
+def language(code):
+    if not isinstance(code, str) or code not in LANGUAGES:
+        raise HTTPException(400, "language")
+    return code
+
+
 def reply_language(text, fallback, speech_language=None):
-    # The transcript can be clearer than the recognizer's label on a mixed-language turn.
     counts = {lang: sum(char.isalpha() for char in script.findall(text))
               for lang, script in REPLY_SCRIPTS.items()}
     strongest = max(counts.values())
@@ -37,227 +46,353 @@ def reply_language(text, fallback, speech_language=None):
     return speech_language or "en"
 
 
-class RequestError(Exception):
-    def __init__(self, status, code):
-        self.status, self.code = status, code
+class NewConversation(BaseModel):
+    language: str = "en"
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
+class TurnInput(NewConversation):
+    text: str = Field("", max_length=1600)
+    topic: str | None = None
+    turn: str | None = Field(None, max_length=48)
+    speechLanguage: str | None = None
 
-    def __init__(self, address, store):
-        self.store = store
-        self.speech = LocalSpeech(LANGUAGES)
-        super().__init__(address, Handler)
+    @model_validator(mode="after")
+    def check_turn(self):
+        if self.topic is not None and self.topic not in TOPICS:
+            raise ValueError("Unsupported topic")
+        if not self.text.strip() and not self.topic:
+            raise ValueError("Provide text or a topic")
+        return self
 
 
-class Handler(BaseHTTPRequestHandler):
-    def setup(self):
-        super().setup()
-        self.connection.settimeout(20)
-        self.new_cookie = None
+class ChatInput(TurnInput):
+    conversation_id: str | None = None
 
-    def send_data(self, data, media_type, status=HTTPStatus.OK, cache="no-store"):
-        self.send_response(status)
-        self.send_header("Content-Type", media_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", cache)
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
-        if self.new_cookie:
-            self.send_header("Set-Cookie", f"{COOKIE}={self.new_cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
 
-    def send_json(self, payload, status=HTTPStatus.OK):
-        self.send_data(json.dumps(payload, ensure_ascii=False).encode(),
-                       "application/json; charset=utf-8", status)
+class SpeechInput(NewConversation):
+    text: str = Field(min_length=1, max_length=2400)
 
-    def owner(self):
-        cookies = SimpleCookie()
-        cookies.load(self.headers.get("Cookie", ""))
-        morsel = cookies.get(COOKIE)
-        if morsel and re.fullmatch(ID, morsel.value):
-            return morsel.value
-        if not self.new_cookie:
-            self.new_cookie = uuid4().hex
-        return self.new_cookie
 
-    def body(self, max_bytes):
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError as exc:
-            raise RequestError(400, "invalid") from exc
-        if length <= 0:
-            raise RequestError(400, "empty")
-        if length > max_bytes:
-            raise RequestError(413, "large")
-        data = self.rfile.read(length)
-        if len(data) != length:
-            raise RequestError(400, "invalid")
-        return data
+class CropAssessment(BaseModel):
+    scope: str
+    confidence: str
+    crop: str | None = None
+    symptoms: list[str] = Field(default_factory=list)
+    reported_symptoms: str | None = None
+    missing: str | None = None
+    severity: str | None = None
+    observations: list[str]
+    possibilities: list[str]
+    next_steps: list[str]
+    prevention: list[str] = Field(default_factory=list)
+    safety: str
+    knowledge_source: str | None = None
+    frames: int | None = None
+    yellow_brown_pct: int | None = None
+    provider: str | None = None
 
-    def body_json(self):
-        if self.headers.get_content_type() != "application/json":
-            raise RequestError(415, "invalid")
-        data = json.loads(self.body(24_000))
-        if not isinstance(data, dict):
-            raise RequestError(400, "invalid")
-        return data
 
-    @staticmethod
-    def language(value):
-        if not isinstance(value, str) or value not in LANGUAGES:
-            raise RequestError(400, "language")
+class FarmContext(BaseModel):
+    crop: str | None = None
+    growth_stage: str | None = None
+    symptoms: list[str] = Field(default_factory=list)
+    reported_symptoms: str | None = None
+    duration: str | None = None
+    location: str | None = None
+    soil: str | None = None
+    recent_rainfall: str | None = None
+    irrigation_frequency: str | None = None
+    fertilization: str | None = None
+    pesticide: str | None = None
+    reason: str | None = None
+    visual: dict | None = None
+    intent: str | None = None
+    pending: str | None = None
+    requested_duration: bool | None = None
+    forecast_tomorrow: bool | None = None
+    market_crop: str | None = None
+
+
+class Message(BaseModel):
+    role: str
+    text: str
+    language: str
+    kind: str | None = None
+    links: list[dict] | None = None
+    media: dict | None = None
+    assessment: CropAssessment | None = None
+    mode: str | None = None
+    turn: str | None = None
+
+
+class Conversation(BaseModel):
+    id: str
+    title: str
+    language: str
+    created: str
+    updated: str
+    revision: int
+    context: FarmContext
+    messages: list[Message]
+
+
+def owner(request):
+    value = request.cookies.get(COOKIE, "")
+    if ID.fullmatch(value):
         return value
+    if not hasattr(request.state, "owner"):
+        request.state.owner = uuid4().hex
+    return request.state.owner
 
-    def conversation(self, owner, identifier):
-        item = self.server.store.get(owner, identifier)
-        if item is None:
-            raise RequestError(404, "missing")
+
+def get_conversation(store, browser, identifier):
+    if item := store.get(browser, identifier):
         return item
+    raise HTTPException(404, "missing")
 
-    def static(self, path):
-        allowed = re.fullmatch(r"/(?:assets/[\w.-]+|[\w.-]+)", path)
-        relative = "index.html" if path == "/" else path[1:] if allowed else ""
-        file = WEB_ROOT / relative
-        if not relative or not file.is_file():
-            raise RequestError(404, "missing")
-        media_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        self.send_data(file.read_bytes(), media_type, cache="public, max-age=3600" if relative == "assets/farm.webp" else "no-cache")
 
-    def get(self, path):
-        if path == "/api/health":
-            self.send_json({"status": "ok"})
-            return
-        if path == "/api/config":
-            self.owner()
-            self.send_json({"speech": capabilities()})
-            return
-        if not path.startswith("/api/"):
-            self.static(path)
-            return
-        owner = self.owner()
-        if path == "/api/conversations":
-            self.send_json(self.server.store.list(owner))
-        elif match := re.fullmatch(rf"/api/conversations/({ID})", path):
-            self.send_json(self.conversation(owner, match[1]))
-        elif match := re.fullmatch(rf"/api/media/({ID})", path):
-            data = self.server.store.preview(owner, match[1])
-            if not data:
-                raise RequestError(404, "missing")
-            self.send_data(data, "image/jpeg")
-        else:
-            raise RequestError(404, "missing")
+def generate_advice(previous, original, code, evidence=None, topic=None, frames=()):
+    from .intelligence import complete
 
-    def turn(self, owner, item, language, text="", topic=None, attachment=None, turn_id=None):
-        if turn_id and any(message.get("turn") == turn_id for message in item["messages"]):
-            return item
-        evidence = attachment["evidence"] if attachment else None
-        assistant, context = advise(item["context"], text, language, evidence, topic)
-        message = {"role": "user", "text": text, "language": language, "turn": turn_id}
-        if attachment:
-            message["media"] = {"id": attachment["id"], "kind": attachment["kind"]}
-        answer = {"role": "assistant", "language": language, **assistant}
-        messages = [*item["messages"], message, answer]
-        title = item["title"] or text[:76]
-        if not self.server.store.save(owner, item, messages, context, title, language, attachment):
-            current = self.conversation(owner, item["id"])
-            if turn_id and any(m.get("turn") == turn_id for m in current["messages"]):
-                return current
-            raise RequestError(409, "retry")
-        return self.conversation(owner, item["id"])
+    answer, context = advise(previous, original, code, evidence, topic)
+    return complete(answer, context, original, code, frames), context
 
-    def post(self, path, query):
-        if self.headers.get("Sec-Fetch-Site") == "cross-site":
-            raise RequestError(403, "invalid")
-        if path == "/api/speech":
-            data = self.body_json()
-            language = self.language(data.get("language"))
-            text = data.get("text")
-            if not isinstance(text, str) or not text.strip() or len(text) > 2400:
-                raise RequestError(400, "invalid")
-            audio = self.server.speech.synthesize(text, LANGUAGES[language][3])
-            self.send_data(audio, "audio/mpeg")
-            return
-        if path == "/api/transcribe":
-            language = query.get("language", ["en"])[0]
-            if language != "auto":
-                self.language(language)
-            fallback = self.language(query.get("fallback", ["en"])[0])
-            self.send_json(self.server.speech.transcribe(self.body(8_000_000), language, fallback))
-            return
-        owner = self.owner()
-        if path == "/api/conversations":
-            data = self.body_json()
-            language = self.language(data.get("language"))
-            self.send_json(self.server.store.create(owner, language), HTTPStatus.CREATED)
-            return
-        match = re.fullmatch(rf"/api/conversations/({ID})/(turns|media)", path)
-        if not match:
-            raise RequestError(404, "missing")
-        item = self.conversation(owner, match[1])
-        if match[2] == "turns":
-            data = self.body_json()
-            language = self.language(data.get("language"))
-            text, topic, turn_id = data.get("text", ""), data.get("topic"), data.get("turn")
-            spoken = data.get("speechLanguage")
-            if spoken is not None:
-                spoken = self.language(spoken)
-            if (not isinstance(text, str) or len(text) > 1600 or
-                    (topic is not None and (not isinstance(topic, str) or topic not in TOPICS)) or
-                    (turn_id is not None and (not isinstance(turn_id, str) or len(turn_id) > 48)) or
-                    (not text.strip() and not topic)):
-                raise RequestError(400, "invalid")
-            if topic is None:
-                language = reply_language(text, language, spoken)
-            self.send_json(self.turn(owner, item, language, text.strip(), topic, turn_id=turn_id))
-            return
-        language = self.language(query.get("language", [item["language"]])[0])
-        kind = query.get("kind", [""])[0]
-        if kind not in {"image", "video"}:
-            raise RequestError(400, "invalid")
-        turn_id = query.get("turn", [""])[0][:48] or None
-        if turn_id and any(message.get("turn") == turn_id for message in item["messages"]):
-            self.send_json(item)
-            return
-        data = self.body(20_000_000 if kind == "video" else 8_000_000)
-        preview, evidence = inspect(data, kind)
-        attachment = {"id": uuid4().hex, "preview": preview, "kind": kind, "evidence": evidence}
-        self.send_json(self.turn(owner, item, language, attachment=attachment, turn_id=turn_id))
 
-    def dispatch(self):
-        url = urlsplit(self.path)
+def save_turn(request, identifier, code, original="", topic=None, attachment=None, turn_id=None):
+    store, browser = request.app.state.store, owner(request)
+    item = get_conversation(store, browser, identifier)
+    if turn_id and any(message.get("turn") == turn_id for message in item["messages"]):
+        return item
+    evidence = attachment["evidence"] if attachment else None
+    frames = attachment.get("frames", ()) if attachment else ()
+    answer, context = generate_advice(item["context"], original, code, evidence, topic, frames)
+    message = {"role": "user", "text": original, "language": code, "turn": turn_id}
+    if attachment:
+        message["media"] = {"id": attachment["id"], "kind": attachment["kind"]}
+    messages = [*item["messages"], message, {"role": "assistant", "language": code, **answer}]
+    title = item["title"] or original[:76]
+    if not store.save(browser, item, messages, context, title, code, attachment):
+        current = get_conversation(store, browser, identifier)
+        if not turn_id or not any(message.get("turn") == turn_id for message in current["messages"]):
+            raise HTTPException(409, "retry")
+        return current
+    return get_conversation(store, browser, identifier)
+
+
+async def bounded_body(request, limit):
+    length = request.headers.get("content-length")
+    if length is not None and (not length.isdecimal() or int(length) > limit):
+        raise HTTPException(413, "large")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise HTTPException(413, "large")
+        body.extend(chunk)
+    if not body:
+        raise HTTPException(400, "empty")
+    return bytes(body)
+
+
+BINARY_REQUEST = {"requestBody": {"required": True, "content": {
+    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+}}}
+
+
+def create_app(store=None, speech=None):
+    @asynccontextmanager
+    async def lifespan(application):
+        application.state.store = store or Store(os.getenv("FARM_DATA", "data"), os.getenv("DATABASE_URL") or None)
+        application.state.speech = speech or LocalSpeech(LANGUAGES)
         try:
-            if self.command == "POST":
-                self.post(url.path, parse_qs(url.query))
-            else:
-                self.get(url.path)
-        except RequestError as exc:
-            self.send_json({"error": exc.code}, exc.status)
-        except MediaError as exc:
-            status = 503 if str(exc) in {"busy", "unavailable"} else 422
-            self.send_json({"error": str(exc)}, status)
-        except (json.JSONDecodeError, UnicodeError):
-            self.send_json({"error": "invalid"}, 400)
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
-            return
+            yield
+        finally:
+            if store is None:
+                application.state.store.engine.dispose()
 
-    do_GET = do_HEAD = do_POST = dispatch
+    application = FastAPI(title="Kisan Mitra API", version="1.0", lifespan=lifespan)
+
+    @application.middleware("http")
+    async def headers(request, call_next):
+        if request.method in {"POST", "DELETE"} and request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return JSONResponse({"error": "invalid"}, 403)
+        if request.method == "POST" and "json" in request.headers.get("content-type", ""):
+            length = request.headers.get("content-length", "")
+            if length and (not length.isdecimal() or int(length) > 24_000):
+                return JSONResponse({"error": "large"}, 413)
+            if len(await request.body()) > 24_000:
+                return JSONResponse({"error": "large"}, 413)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith("/api"):
+            response.headers["Cache-Control"] = "no-store"
+        if hasattr(request.state, "owner"):
+            response.set_cookie(COOKIE, request.state.owner, httponly=True, samesite="strict",
+                                secure=request.url.scheme == "https", max_age=31_536_000)
+        return response
+
+    @application.exception_handler(HTTPException)
+    async def http_error(_, exc):
+        return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(_, exc):
+        code = "language" if any(error["loc"][-1] == "language" for error in exc.errors()) else "invalid"
+        return JSONResponse({"error": code}, status_code=400)
+
+    @application.exception_handler(MediaError)
+    async def invalid_media(_, exc):
+        code = str(exc)
+        return JSONResponse({"error": code}, status_code=503 if code in {"busy", "unavailable"} else 422)
+
+    @application.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @application.get("/api/config")
+    def config(request: Request):
+        from .intelligence import provider
+        owner(request)
+        selected = provider()
+        preference = os.getenv("SPEECH_PROVIDER", "")
+        return {"speech": capabilities(), "mode": "ai" if selected else "demo",
+                "provider": selected.name if selected else None,
+                "speech_preference": preference if preference in {"local", "browser", "android"} else None}
+
+    @application.get("/api/languages")
+    @application.get("/languages.json", include_in_schema=False)
+    def languages():
+        return LANGUAGE_CONFIG
+
+    @application.post("/api/conversations", status_code=201, response_model=Conversation, response_model_exclude_unset=True)
+    def create(request: Request, data: NewConversation):
+        return request.app.state.store.create(owner(request), language(data.language))
+
+    @application.get("/api/conversations")
+    def history(request: Request):
+        return request.app.state.store.list(owner(request))
+
+    @application.get("/api/conversations/{identifier}", response_model=Conversation, response_model_exclude_unset=True)
+    def reopen(request: Request, identifier: str):
+        return get_conversation(request.app.state.store, owner(request), identifier)
+
+    @application.delete("/api/conversations/{identifier}", status_code=204)
+    def delete(request: Request, identifier: str):
+        if not request.app.state.store.delete(owner(request), identifier):
+            raise HTTPException(404, "missing")
+        return Response(status_code=204)
+
+    @application.get("/api/media/{identifier}")
+    def preview(request: Request, identifier: str):
+        data = request.app.state.store.preview(owner(request), identifier)
+        if not data:
+            raise HTTPException(404, "missing")
+        return Response(data, media_type="image/jpeg")
+
+    @application.post("/api/conversations/{identifier}/turns", response_model=Conversation, response_model_exclude_unset=True)
+    def turn(request: Request, identifier: str, data: TurnInput):
+        code = language(data.language)
+        spoken = language(data.speechLanguage) if data.speechLanguage is not None else None
+        if data.topic is None:
+            code = reply_language(data.text, code, spoken)
+        return save_turn(request, identifier, code, data.text.strip(), data.topic, turn_id=data.turn)
+
+    @application.post("/api/chat", response_model=Conversation, response_model_exclude_unset=True)
+    def chat(request: Request, data: ChatInput):
+        identifier = data.conversation_id or create(request, data)["id"]
+        return turn(request, identifier, data)
+
+    @application.post("/api/speech")
+    def synthesize(request: Request, data: SpeechInput):
+        if not data.text.strip():
+            raise HTTPException(400, "invalid")
+        return Response(request.app.state.speech.synthesize(data.text, LANGUAGES[language(data.language)][3]),
+                        media_type="audio/mpeg")
+
+    @application.post("/api/speech/transcribe", openapi_extra=BINARY_REQUEST)
+    @application.post("/api/transcribe", include_in_schema=False)
+    async def transcribe(request: Request, language_code: str = Query("en", alias="language"), fallback: str = "en"):
+        code = language_code if language_code == "auto" else language(language_code)
+        data = await bounded_body(request, 8_000_000)
+        return await run_in_threadpool(request.app.state.speech.transcribe, data, code, language(fallback))
+
+    def checked_kind(kind):
+        if kind not in {"image", "video"}:
+            raise HTTPException(400, "invalid")
+        return kind
+
+    async def media_data(request, kind):
+        from .intelligence import provider
+        data = await bounded_body(request, 20_000_000 if kind == "video" else 8_000_000)
+        return await run_in_threadpool(inspect, data, kind, bool(provider()))
+
+    @application.post("/api/conversations/{identifier}/media", openapi_extra=BINARY_REQUEST)
+    async def add_media(request: Request, identifier: str, kind: str, language_code: str | None = Query(None, alias="language"),
+                        turn: str | None = Query(None, max_length=48)):
+        checked_kind(kind)
+        item = get_conversation(request.app.state.store, owner(request), identifier)
+        code = language(language_code or item["language"])
+        if turn and any(message.get("turn") == turn for message in item["messages"]):
+            return item
+        preview_data, evidence, frames = await media_data(request, kind)
+        attachment = {"id": uuid4().hex, "preview": preview_data, "kind": kind, "evidence": evidence, "frames": frames}
+        return await run_in_threadpool(save_turn, request, identifier, code, attachment=attachment, turn_id=turn)
+
+    @application.post("/api/media/upload", openapi_extra=BINARY_REQUEST)
+    async def upload(request: Request, conversation_id: str, kind: str, language_code: str | None = Query(None, alias="language")):
+        return await add_media(request, conversation_id, kind, language_code, None)
+
+    async def analyze(request, kind, text, code):
+        _, evidence, frames = await media_data(request, kind)
+        answer, context = await run_in_threadpool(generate_advice, {}, text, language(code), evidence, "crop", frames)
+        return {"answer": answer, "context": context, "evidence": evidence}
+
+    @application.post("/api/analyze/image", openapi_extra=BINARY_REQUEST)
+    async def analyze_image(request: Request, text: str = Query("", max_length=1600), language_code: str = Query("en", alias="language")):
+        return await analyze(request, "image", text, language_code)
+
+    @application.post("/api/analyze/video", openapi_extra=BINARY_REQUEST)
+    async def analyze_video(request: Request, text: str = Query("", max_length=1600), language_code: str = Query("en", alias="language")):
+        return await analyze(request, "video", text, language_code)
+
+    @application.get("/api/weather")
+    def weather(place: str = Query("", max_length=90), language_code: str = Query("en", alias="language"),
+                latitude: float | None = Query(None, ge=-90, le=90), longitude: float | None = Query(None, ge=-180, le=180)):
+        language(language_code)
+        if (latitude is None) != (longitude is None) or (latitude is None and not place.strip()):
+            raise HTTPException(400, "invalid")
+        result = services.weather_summary(place, language_code, latitude, longitude)
+        if not result:
+            raise HTTPException(503, "weather_unavailable")
+        return result
+
+    @application.get("/api/market-prices")
+    def prices(crop: str = Query(min_length=1, max_length=48), district: str = Query(min_length=1, max_length=90)):
+        return services.market_quote(crop, district)
+
+    @application.get("/api/demo-scenarios")
+    def demo_scenarios():
+        return knowledge.SCENARIOS
+
+    @application.get("/api/schemes")
+    def schemes(language_code: str = Query("en", alias="language")):
+        return services.schemes(language(language_code))
+
+    @application.get("/")
+    def index():
+        return FileResponse(WEB_ROOT / "index.html")
+
+    @application.get("/{path:path}", include_in_schema=False)
+    def static(path: str):
+        if not re.fullmatch(r"(?:assets/[\w.-]+|[\w.-]+)", path) or not (WEB_ROOT / path).is_file():
+            return JSONResponse({"error": "missing"}, 404)
+        return FileResponse(WEB_ROOT / path)
+
+    return application
 
 
-def main():
-    port = int(os.environ.get("PORT", "3000"))
-    host = os.environ.get("HOST", "0.0.0.0")
-    server = Server((host, port), Store(os.environ.get("FARM_DATA", "data")))
-    print(f"Kisan Mitra listening on http://localhost:{port}", flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        server.server_close()
+app = create_app()
 
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "8000")))

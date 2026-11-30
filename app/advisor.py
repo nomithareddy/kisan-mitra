@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from . import content, services
+from . import content, knowledge, services
 
 CROPS = {
     "rice": ("paddy|rice|dhan|vari", "వరి|వరిలో|వడ్లు", "धान|चावल"),
@@ -32,6 +32,8 @@ SYMPTOMS = {
     "rot": ("rot|rotting|mould|mold", "కుళ్ళు|కుళ్లు", "सड़|फफूंद"),
 }
 INTENTS = {
+    "harvest": ("harvest|harvesting|when to pick", "కోత|పంట కోయ", "कटाई|फसल काट"),
+    "organic": ("organic|compost|vermicompost", "సేంద్రియ|కంపోస్టు", "जैविक|कम्पोस्ट|कंपोस्ट"),
     "market": ("price|prices|mandi|market rate|sell|bhav|daam", "ధర|మార్కెట్|అమ్మాల", "भाव|मंडी|दाम|बेच"),
     "scheme": ("scheme|pm kisan|pm-kisan|subsidy|yojana", "పథకం|రైతు బంధు|పీఎం కిసాన్|పిఎం కిసాన్", "योजना|पीएम किसान|सब्सिडी|किस्त"),
     "weather": ("weather|forecast|rain tomorrow|rain today|will it rain|mausam|barish", "వాతావరణ|వర్షం పడ|వర్ష సూచన|రేపు వాన|వాన పడ|వర్షం వస్తుందా", "मौसम|बारिश होगी|पूर्वानुमान|बारिश का"),
@@ -99,7 +101,7 @@ def extract(state, text, original, pending, intent, symptoms):
         crop = found_crops[0]
         if state.get("crop") and state["crop"] != crop and intent != "market":
             for field in ("symptoms", "reported_symptoms", "duration", "growth_stage", "fertilization",
-                          "reason", "requested_duration", "visual"):
+                          "reason", "requested_duration", "pesticide", "visual"):
                 state.pop(field, None)
         if intent != "market":
             state["crop"] = crop
@@ -128,6 +130,8 @@ def extract(state, text, original, pending, intent, symptoms):
         "applied", "added", "used", "डाली", "डाला", "దాణా", "వేశాను", "వేశాం"
     )):
         state["fertilization"] = original[:150]
+    if any(term in text for term in ("sprayed", "pesticide used", "कीटनाशक डाला", "छिड़काव किया", "పిచికారీ చేశ", "మందు వేశ")):
+        state["pesticide"] = original[:150]
     if len(text) > 1:
         known = next((place for place in services.PLACES if place in text), None)
         location = FARM_LOCATION.search(text)
@@ -135,7 +139,9 @@ def extract(state, text, original, pending, intent, symptoms):
             location = LOCATION.search(text)
         if location:
             place = re.sub(r"\s+(?:today|tomorrow|ఈ రోజు|రేపు|आज|कल)$", "", location[1] or location[2])
-            state["location"] = place.strip()[:90]
+            place = place.strip()
+            if place not in {"my district", "my village", "my area", "our village", "my location"}:
+                state["location"] = place[:90]
         elif known:
             state["location"] = known
         elif pending == "location" and not intent and len(text.split()) <= 9 and not NEGATIVE.search(text):
@@ -152,8 +158,9 @@ def advise(previous, original, language, evidence=None, topic=None):
         if any(contains(clause, SYMPTOMS[symptom]) and not NEGATIVE.search(clause)
                for clause in re.split(r"[,;.!?।]|\bbut\b|लेकिन|కానీ", text))
     ]
+    scheme = knowledge.find_scheme(text, language)
     raw_intents = matches(text, INTENTS)
-    intent = raw_intents[0] if raw_intents else None
+    intent = "scheme" if scheme else raw_intents[0] if raw_intents else None
     crops = extract(state, text, original, pending, intent, spoken_symptoms)
     if evidence:
         state["visual"] = evidence
@@ -197,21 +204,28 @@ def advise(previous, original, language, evidence=None, topic=None):
         state["market_crop"] = market_crop
         if not state.get("location"):
             return ask("location", "place_question", links=[(content.MARKET, "e-NAM")])
-        price = services.market_price(market_crop, state["location"])
-        if price:
+        price = services.market_quote(market_crop, state["location"])
+        if price["mode"] == "live":
             names = CROPS.get(market_crop, (market_crop,) * 3)
             display = names[content.LANGS.index(language)].split("|")[0]
             return reply(language, "price", links=[("https://agmarknet.gov.in/", "AGMARKNET")],
-                         crop=display, **price), state
+                         crop=display, **{key: price[key] for key in ("market", "date", "price")}), state
+        if price["mode"] == "sample":
+            return reply(language, "sample_price", links=[(content.MARKET, "e-NAM")], price=price["price"]), state
         return reply(language, "market", links=[(content.MARKET, "e-NAM")]), state
 
     if intent == "scheme":
-        return reply(language, "scheme", links=[(content.SCHEME, "PM-KISAN")]), state
+        if scheme:
+            return {"kind": "guidance", "text": " ".join(scheme[key] for key in
+                    ("name", "summary", "eligibility", "documents", "apply")),
+                    "links": [{"url": scheme["url"], "label": scheme["name"]}]}, state
+        return reply(language, "scheme_overview", links=[(item["url"], item["name"])
+                     for item in knowledge.schemes(language)]), state
     if intent == "water":
         if not state.get("soil"):
             return ask("soil", "soil_question")
         return reply(language, f"water_{state['soil']}"), state
-    if intent in {"seed", "soil"}:
+    if intent in {"seed", "soil", "harvest", "organic"}:
         return reply(language, intent), state
     if intent != "crop":
         state["intent"] = "crop"
@@ -232,7 +246,7 @@ def advise(previous, original, language, evidence=None, topic=None):
         if "spots" in symptoms and crop == "rice":
             key, links = "rice_spots", [(content.RICE, "TNAU Agritech")]
         elif "spots" in symptoms and crop == "tomato":
-            key, links = "tomato_spots", [(content.TOMATO, "NIPHM")]
+            key, links = "tomato_spots", [(knowledge.CROPS["tomato"]["source"], "TNAU Agritech")]
         elif crop == "tomato" and {"yellow", "drying"}.issubset(symptoms):
             key = "tomato_yellow_drying"
         elif "pest" in symptoms or "curl" in symptoms:
@@ -242,6 +256,10 @@ def advise(previous, original, language, evidence=None, topic=None):
         elif "yellow" in symptoms:
             key = "yellow"
         result = reply(language, key, links=links)
+    if result["kind"] == "guidance" and crop in knowledge.CROPS and not result["links"]:
+        source = knowledge.CROPS[crop]["source"]
+        label = "TNAU Agritech" if "tnau.ac.in" in source else "ICAR" if "ccari.res.in" in source else "NIPHM"
+        result["links"] = [{"url": source, "label": label}]
     visual = evidence or (state.get("visual") if result["kind"] == "guidance" else None)
     if visual:
         key = "visual_unclear" if visual["unclear"] else "visual_colour"

@@ -1,0 +1,364 @@
+{
+  "tomato": {
+    "risks": [
+      "early blight",
+      "root stress",
+      "whiteflies"
+    ],
+    "checks": [
+      "older leaves versus new leaves",
+      "concentric rings",
+      "undersides of leaves",
+      "root-zone moisture"
+    ],
+    "prevention": [
+      "water at the root zone",
+      "improve airflow",
+      "rotate away from related crops"
+    ],
+    "source": "https://agritech.tnau.ac.in/pdf/9.pdf",
+    "symptoms": [
+      "yellow",
+      "spots",
+      "drying"
+    ],
+    "diseases": [
+      "early blight",
+      "root rot"
+    ],
+    "pests": [
+      "whiteflies",
+      "fruit borers"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "waterlogged roots",
+      "drought"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "rice": {
+    "risks": [
+      "blast",
+      "brown spot",
+      "nutrient stress"
+    ],
+    "checks": [
+      "spindle-shaped lesions",
+      "leaf tips and collar",
+      "patch pattern across the field"
+    ],
+    "prevention": [
+      "choose locally recommended seed",
+      "avoid unplanned nitrogen increases"
+    ],
+    "source": "https://agritech.tnau.ac.in/org_farm/orgfarm_prac_agri_paddy_diseases.html",
+    "symptoms": [
+      "spots",
+      "yellow"
+    ],
+    "diseases": [
+      "blast",
+      "brown spot"
+    ],
+    "pests": [
+      "stem borers"
+    ],
+    "nutrient": [
+      "nitrogen or zinc stress"
+    ],
+    "environment": [
+      "standing water",
+      "uneven moisture"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "cotton": {
+    "risks": [
+      "sucking insects",
+      "bollworms",
+      "water stress"
+    ],
+    "checks": [
+      "young leaves and their undersides",
+      "sticky honeydew",
+      "damaged squares and bolls"
+    ],
+    "prevention": [
+      "scout regularly",
+      "protect beneficial insects"
+    ],
+    "source": "https://niphm.gov.in/IPMPackages/Cotton.pdf",
+    "symptoms": [
+      "pest",
+      "curl"
+    ],
+    "diseases": [
+      "leaf curl disease"
+    ],
+    "pests": [
+      "aphids",
+      "whiteflies",
+      "bollworms"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "poor drainage",
+      "drought"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "chilli": {
+    "risks": [
+      "thrips",
+      "mites",
+      "leaf-curl disease",
+      "moisture stress"
+    ],
+    "checks": [
+      "new leaf growth",
+      "surface scarring",
+      "underside of leaves",
+      "nearby affected plants"
+    ],
+    "prevention": [
+      "start with healthy seedlings",
+      "scout nearby host weeds"
+    ],
+    "source": "https://niphm.gov.in/IPMPackages/Chilli.pdf",
+    "symptoms": [
+      "curl",
+      "spots"
+    ],
+    "diseases": [
+      "leaf curl disease",
+      "anthracnose"
+    ],
+    "pests": [
+      "thrips",
+      "mites"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "heat or moisture stress"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "groundnut": {
+    "risks": [
+      "leaf spot",
+      "root stress",
+      "nutrient imbalance"
+    ],
+    "checks": [
+      "older and new leaves",
+      "lesion rings",
+      "roots and drainage"
+    ],
+    "prevention": [
+      "rotate with non-host crops",
+      "use a soil test"
+    ],
+    "source": "https://niphm.gov.in/IPMPackages/Groundnut.pdf",
+    "symptoms": [
+      "yellow",
+      "spots"
+    ],
+    "diseases": [
+      "leaf spot"
+    ],
+    "pests": [
+      "leaf miners"
+    ],
+    "nutrient": [
+      "iron stress"
+    ],
+    "environment": [
+      "waterlogging",
+      "uneven moisture"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "maize": {
+    "risks": [
+      "root stress",
+      "stalk rot",
+      "fall armyworm damage"
+    ],
+    "checks": [
+      "base of wilting stalks",
+      "whorl and fresh feeding damage",
+      "waterlogged patches"
+    ],
+    "prevention": [
+      "improve drainage where practical",
+      "scout young plants"
+    ],
+    "source": "https://niphm.gov.in/IPMPackages/Maize.pdf",
+    "symptoms": [
+      "wilt",
+      "pest"
+    ],
+    "diseases": [
+      "stalk rot"
+    ],
+    "pests": [
+      "fall armyworm"
+    ],
+    "nutrient": [
+      "nitrogen stress"
+    ],
+    "environment": [
+      "waterlogging",
+      "drought"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "wheat": {
+    "risks": [
+      "rust",
+      "leaf blight",
+      "water stress"
+    ],
+    "checks": [
+      "rust-coloured pustules",
+      "leaf lower surfaces",
+      "patch distribution"
+    ],
+    "prevention": [
+      "use recommended varieties",
+      "monitor leaves after humid weather"
+    ],
+    "source": "https://niphm.gov.in/",
+    "symptoms": [
+      "spots",
+      "yellow"
+    ],
+    "diseases": [
+      "leaf rust",
+      "leaf blight"
+    ],
+    "pests": [
+      "aphids"
+    ],
+    "nutrient": [
+      "nitrogen stress"
+    ],
+    "environment": [
+      "dry soil",
+      "humid canopy"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "onion": {
+    "risks": [
+      "thrips",
+      "leaf blight",
+      "excess moisture"
+    ],
+    "checks": [
+      "silvery streaks",
+      "leaf folds",
+      "base of affected plants"
+    ],
+    "prevention": [
+      "scout the inner leaves",
+      "maintain field drainage"
+    ],
+    "source": "https://niphm.gov.in/",
+    "symptoms": [
+      "spots",
+      "drying"
+    ],
+    "diseases": [
+      "leaf blight"
+    ],
+    "pests": [
+      "thrips"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "excess moisture"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "potato": {
+    "risks": [
+      "early or late blight",
+      "water stress",
+      "seed tuber problems"
+    ],
+    "checks": [
+      "water-soaked margins",
+      "undersides of spots",
+      "speed of spread"
+    ],
+    "prevention": [
+      "use recommended seed tubers",
+      "monitor after wet conditions"
+    ],
+    "source": "https://niphm.gov.in/",
+    "symptoms": [
+      "spots",
+      "wilt"
+    ],
+    "diseases": [
+      "early blight",
+      "late blight"
+    ],
+    "pests": [
+      "aphids"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "persistent leaf wetness",
+      "water stress"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  },
+  "sugarcane": {
+    "risks": [
+      "red rot",
+      "shoot borer",
+      "poor drainage"
+    ],
+    "checks": [
+      "drying central shoots",
+      "stem damage",
+      "affected patches"
+    ],
+    "prevention": [
+      "plant disease-free seed cane",
+      "check drainage and scout young shoots"
+    ],
+    "source": "https://ccari.res.in/dss/sugarcane.html",
+    "symptoms": [
+      "wilt",
+      "drying"
+    ],
+    "diseases": [
+      "red rot"
+    ],
+    "pests": [
+      "shoot borer"
+    ],
+    "nutrient": [
+      "nutrient imbalance"
+    ],
+    "environment": [
+      "poor drainage",
+      "moisture stress"
+    ],
+    "expert": "Ask the nearest agriculture extension office to inspect spreading damage or advise on treatment."
+  }
+}

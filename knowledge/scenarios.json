@@ -1,0 +1,12 @@
+[
+  {"id":"tomato-yellow","mode":"demo","prompt":{"en":"My tomato leaves are yellow and drying.","te":"టమైటా ఆకులు పసుపు రంగులోకి మారి ఎండిపోతున్నాయి.","hi":"टमाटर की पत्तियाँ पीली होकर सूख रही हैं।"},"followup":{"en":"For three days.","te":"మూడు రోజుల నుంచి.","hi":"तीन दिनों से।"}},
+  {"id":"rice-spots","mode":"demo","prompt":{"en":"My paddy leaves have brown spots.","te":"వరి ఆకులపై గోధుమ రంగు మచ్చలు ఉన్నాయి.","hi":"धान के पत्तों पर भूरे धब्बे हैं।"},"followup":{"en":"For three days.","te":"మూడు రోజుల నుంచి.","hi":"तीन दिनों से।"}},
+  {"id":"cotton-pests","mode":"demo","prompt":{"en":"My cotton leaves have insects underneath.","te":"పత్తి ఆకుల కింద పురుగులు ఉన్నాయి.","hi":"कपास के पत्तों के नीचे कीड़े हैं।"}},
+  {"id":"chilli-curl","mode":"demo","prompt":{"en":"My chilli leaves are curling.","te":"మిరప ఆకులు ముడుచుకుంటున్నాయి.","hi":"मिर्च की पत्तियाँ मुड़ रही हैं।"}},
+  {"id":"groundnut-nutrient","mode":"demo","prompt":{"en":"My groundnut leaves are yellow.","te":"వేరుశనగ ఆకులు పసుపు రంగులో ఉన్నాయి.","hi":"मूंगफली की पत्तियाँ पीली हैं।"}},
+  {"id":"maize-wilt","mode":"demo","prompt":{"en":"My maize is wilting.","te":"మొక్కజొన్న వాడిపోతోంది.","hi":"मक्का मुरझा रहा है।"}},
+  {"id":"irrigation","mode":"demo","prompt":{"en":"Should I irrigate if there is standing water?","te":"నీరు నిలిచి ఉంటే సాగునీరు ఇవ్వాలా?","hi":"जलभराव होने पर सिंचाई करूँ?"}},
+  {"id":"fertilizer","mode":"demo","prompt":{"en":"How do I choose fertilizer for tomato?","te":"టమాటాకు ఎరువు ఎలా ఎంచుకోవాలి?","hi":"टमाटर के लिए खाद कैसे चुनूँ?"}},
+  {"id":"rain","mode":"demo","prompt":{"en":"Will it rain tomorrow in Guntur?","te":"గుంటూరులో రేపు వర్షం పడుతుందా?","hi":"क्या कल गुंटूर में बारिश होगी?"}},
+  {"id":"pm-kisan","mode":"demo","prompt":{"en":"How do I apply for PM Kisan?","te":"పీఎం కిసాన్ పథకానికి ఎలా దరఖాస్తు చేయాలి?","hi":"पीएम किसान योजना के लिए आवेदन कैसे करूँ?"}}
+]

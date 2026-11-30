@@ -4,3 +4,7 @@
 data
 **/__pycache__
 .DS_Store
+**/node_modules
+frontend/dist
+android
+.pytest_cache

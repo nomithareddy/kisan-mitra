@@ -1,0 +1,38 @@
+@import "tailwindcss" theme(utilities) source(none);
+@source "./main.tsx";
+
+body:has(.app-tabs) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+[data-shell] .topbar .nav { display: none; }
+[data-shell] .mobile-controls { bottom: calc(65px + env(safe-area-inset-bottom)); }
+body:has(.app-tabs):has(.mobile-controls) { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
+.app-tabs {
+  position: fixed; z-index: 4; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  background: #fff; border-top: 1px solid #dce9dc; padding: 4px max(6px, calc((100% - 750px) / 2)) env(safe-area-inset-bottom);
+}
+.app-tabs button {
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2px;
+  border: 0; min-width: 0; min-height: 57px; background: transparent; color: #365441;
+  padding: 3px 4px; border-radius: 12px; font-size: clamp(10px, 2.65vw, 14px); line-height: 1.15;
+  white-space: normal; text-align: center; font-weight: 650;
+}
+.app-tabs [aria-current], .app-tabs button:hover { color: #125636; background: #e9f5ec; }
+.app-tabs .tab-ask { background: #165a37; color: #fff; }
+.app-tabs .tab-ask:hover { background: #10472b; color: #fff; }
+.install-app { position: fixed; z-index: 5; right: 14px; top: 74px; background: #fff; }
+.farm-weather { margin-top: 16px; padding: 16px 20px; }
+.farm-weather h2 { font-size: 1.2rem; margin: 0 0 12px; }
+.weather-actions, .weather-actions form { display: flex; flex-wrap: wrap; gap: 8px; }
+.weather-actions input { min-width: 0; width: min(48vw, 230px); padding: 8px; border: 1px solid #9fb8a4; border-radius: 8px; }
+.weather-results p { margin: 8px 0; }
+.weather-results ul { list-style: none; padding: 0; }
+.weather-results li { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0; }
+.history-entry { display: flex; align-items: center; gap: 8px; }
+.history-entry .history-row { flex: 1; min-width: 0; }
+.history-crop { display: block; color: #365441; }
+.mic[aria-pressed="true"] { animation: listening-ring 1.55s ease-in-out infinite; }
+@keyframes listening-ring { 50% { box-shadow: 0 0 0 11px #79ca922f; } }
+@media (prefers-reduced-motion: reduce) { .mic[aria-pressed="true"] { animation: none; } }
+.assessment { margin-block: 7px; }
+.assessment summary { color: #165a37; cursor: pointer; }
+.assessment dt { font-weight: 700; }
+.assessment dd { margin-inline-start: 0; margin-bottom: 6px; }

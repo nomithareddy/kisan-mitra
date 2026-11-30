@@ -1,7 +1,7 @@
-import {copy, command, spokenLanguage} from "/copy.js";
-import {PhotoCamera} from "/camera.js";
-import {icon} from "/icons.js";
-import {Speech} from "/speech.js";
+import {copy, command, spokenLanguage} from "./copy.js";
+import {PhotoCamera} from "./camera.js";
+import {icon} from "./icons.js";
+import {Speech} from "./speech.js";
 
 const root = document.querySelector("#app");
 const camera = new PhotoCamera();
@@ -43,15 +43,17 @@ let languages = [
   ["te", "తెలుగు", "te-IN", "te", true],
   ["hi", "हिन्दी", "hi-IN", "hi", true],
 ];
+let adviceMode = "demo";
 let speech = new Speech({}, speaking, showError);
 
 function speaking(value) {
   state.speaking = value;
   updateStatus();
 }
-function showError(key) {
+function showError(key, aloud = false) {
   state.error = copy[state.lang][key] ? key : "error";
   updateStatus();
+  if (aloud && state.error !== "playback") speech.speak(t(state.error), state.lang, language(state.lang)[2]);
 }
 function resetFeedback() {
   state.error = "";
@@ -105,12 +107,23 @@ function voiceCard() {
     <p class="voice-error" id="voice-error" role="alert" hidden></p>
     <div class="voice-actions">
       ${button(t("cropPhoto"), "camera", "camera")}
+      ${button(t("videoQuick"), "video", "video-quick")}
       ${button(t("type"), "keyboard", "type", "soft", `${expanded} aria-controls="text-form"`)}
       ${button(t("stop"), "stop", "stop", "soft", "data-stop hidden")}
     </div>
     ${typing()}
     ${transcript()}
   </section>`;
+}
+
+function assessmentPanel(assessment) {
+  if (!assessment) return "";
+  const rows = [["possibleCauses", assessment.possibilities], ["prevention", assessment.prevention]];
+  const data = rows.filter(([, values]) => values?.length);
+  if (!data.length) return "";
+  return `<details class="assessment"><summary>${escape(t("assessment"))}</summary><dl>
+    ${data.map(([label, values]) => `<dt>${escape(t(label))}</dt>
+      <dd>${values.map(value => escape(value)).join(" · ")}</dd>`).join("")}</dl></details>`;
 }
 
 function transcript() {
@@ -129,6 +142,8 @@ function transcript() {
         <strong>${escape(t(isUser ? "you" : "assistant"))}</strong>
         ${message.text ? `<p lang="${escape(message.language)}">${escape(message.text)}</p>` : ""}
         ${attachments}
+        ${assessmentPanel(message.assessment)}
+        ${message.mode === "fallback" || message.mode === "ai" ? `<small>${escape(t(message.mode === "ai" ? "aiMode" : "fallbackMode"))}</small>` : ""}
         ${!isUser ? `<div class="message-footer"><button type="button" class="clear" data-action="replay"
           data-index="${index}" aria-label="${escape(t("repeat"))}">${icon("volume",17)}</button>${links}</div>` : ""}
       </li>`;
@@ -143,9 +158,18 @@ function topics() {
     <div class="topic-list">${copy[state.lang].topicsList.map(([name, symbol, title, description]) =>
       `<button type="button" class="topic" data-action="topic" data-topic="${name}"><span class="topic-indicator">${icon(symbol,20)}</span>
       <span><strong>${escape(title)}</strong><small>${escape(description)}</small></span>${icon("next",17)}</button>`,
-    ).join("")}</div>
+    ).join("")}${button(t("pest"), "leaf", "pest-help")}${button(t("history"), "history", "history")}</div>
   </aside>`;
 }
+
+const cropNames = {
+  rice: ["Rice", "వరి", "धान"], tomato: ["Tomato", "టమాటా", "टमाटर"],
+  cotton: ["Cotton", "పత్తి", "कपास"], chilli: ["Chilli", "మిరప", "मिर्च"],
+  maize: ["Maize", "మొక్కజొన్న", "मक्का"], wheat: ["Wheat", "గోధుమ", "गेहूँ"],
+  groundnut: ["Groundnut", "వేరుశనగ", "मूंगफली"], banana: ["Banana", "అరటి", "केला"],
+  onion: ["Onion", "ఉల్లి", "प्याज"], potato: ["Potato", "బంగాళాదుంప", "आलू"],
+};
+function cropName(crop) { return cropNames[crop]?.[["en", "te", "hi"].indexOf(state.lang)] || crop; }
 
 function historyPage() {
   return `<section class="card history" aria-labelledby="history-title">
@@ -153,11 +177,14 @@ function historyPage() {
     ${state.previous.length ? `<div class="history-list">${state.previous.map(item => {
       const stamp = new Date(item.updated);
       const date = new Intl.DateTimeFormat(language(state.lang)[2], {dateStyle: "medium", timeStyle: "short"}).format(stamp);
-      return `<button type="button" class="history-row" data-action="open" data-id="${escape(item.id)}">
+      return `<div class="history-entry"><button type="button" class="history-row" data-action="open" data-id="${escape(item.id)}">
         <span class="topic-indicator">${icon("chat")}</span>
         <div><strong>${escape(item.title || t("untitled"))}</strong>
-        <p>${escape(item.recommendation || item.problem)}</p><time datetime="${escape(item.updated)}">${escape(date)}</time></div>
-        ${icon("next",17)}</button>`;
+        ${item.crop ? `<small class="history-crop">${escape(cropName(item.crop))}</small>` : ""}
+        <p>${escape(item.problem)}</p>${item.recommendation && item.recommendation !== item.problem
+          ? `<p>${escape(item.recommendation)}</p>` : ""}<time datetime="${escape(item.updated)}">${escape(date)}</time></div>
+        ${icon("next",17)}</button>
+        ${button(t("deleteChat"), "close", "delete", "soft", `data-id="${escape(item.id)}"`)}</div>`;
     }).join("")}</div>` : `<p class="empty">${escape(t("emptyHistory"))}</p>`}
     <p id="history-error" class="voice-error" role="alert" hidden></p>
   </section>`;
@@ -218,7 +245,7 @@ function modalContent() {
 }
 
 function mobileControls() {
-  if (state.view !== "home" || !state.chat?.messages.length) return "";
+  if (state.view === "history" || !state.chat?.messages.length) return "";
   return `<div class="mobile-controls">
     <p id="dock-status" aria-live="polite"></p>
     <div>
@@ -232,9 +259,9 @@ function mobileControls() {
 function render() {
   camera.close();
   document.documentElement.lang = state.lang;
-  const footer = `<footer><span>${icon("leaf",15)} ${escape(t("keyless"))}</span><span>${escape(t("saved"))}</span></footer>`;
+  const footer = `<footer><span>${icon("leaf",15)} ${escape(t(adviceMode === "ai" ? "aiMode" : "demoMode"))}</span><span>${escape(t("saved"))}</span></footer>`;
   root.innerHTML = `${header()}<main class="wrap main">
-    ${state.view === "history" ? historyPage() : `${hero()}<div class="workspace">${voiceCard()}${topics()}</div>`}${footer}</main>${mobileControls()}
+    ${state.view === "history" ? historyPage() : `${state.view === "home" ? hero() : ""}<div class="workspace">${voiceCard()}${topics()}</div>${state.view === "home" ? '<div id="weather-panel"></div>' : ""}`}${footer}</main>${mobileControls()}
     <dialog aria-labelledby="dialog-title"></dialog>
   `;
   if (state.view === "history") {
@@ -242,6 +269,10 @@ function render() {
   }
   if (state.modal) renderDialog();
   updateStatus();
+  window.dispatchEvent(new CustomEvent("kisan:render", {
+    detail: {language: state.lang, view: state.modal === "language" ? "settings" : state.view,
+      weather: root.querySelector("#weather-panel")},
+  }));
 }
 
 function renderDialog() {
@@ -421,13 +452,13 @@ async function record(languagePicker = false) {
     state.interim = result.text || "";
     updateStatus();
     if (mode === "auto" && result.language && !supported.has(result.language)) {
-      return showError("unavailableLang");
+      return showError("unavailableLang", true);
     }
-    if (!result.text) return showError("noSpeech");
+    if (!result.text) return showError("noSpeech", true);
     if (languagePicker) {
       const code = spokenLanguage(result.text);
       if (code) selectLanguage(code);
-      else showError("unsupported");
+      else showError("unsupported", true);
       return;
     }
     if (await runCommand(command(result.text), result.text)) return;
@@ -441,7 +472,7 @@ async function record(languagePicker = false) {
     state.busy = null;
     state.recording = false;
     state.preparing = false;
-    if (error.name !== "AbortError" && error.message !== "cancelled") showError(error.message);
+    if (error.name !== "AbortError" && error.message !== "cancelled") showError(error.message, true);
     updateStatus();
   }
 }
@@ -461,7 +492,7 @@ async function transact(update, busy) {
   try {
     const id = await ensureConversation();
     state.chat = await update(id);
-    state.view = "home";
+    if (state.view === "history") state.view = "home";
     state.draft = "";
     const last = state.chat.messages.at(-1);
     if (last) state.replyLanguage = last.language;
@@ -469,7 +500,7 @@ async function transact(update, busy) {
     if (last) say(last.text, last.language);
     document.querySelector(".messages > li:last-child")?.scrollIntoView({block: "nearest"});
   } catch (error) {
-    showError(error.message);
+    showError(error.message, true);
   } finally {
     state.busy = null;
     updateStatus();
@@ -488,7 +519,7 @@ function upload(file) {
   const kind = file.type.startsWith("video/") || /\.(mp4|mov|webm|avi)$/i.test(file.name) ? "video" : "image";
   const turn = uid();
   closeModal();
-  if (file.size > (kind === "video" ? 20_000_000 : 8_000_000)) return showError("large");
+  if (file.size > (kind === "video" ? 20_000_000 : 8_000_000)) return showError("large", true);
   speech.unlock();
   const query = new URLSearchParams({language: conversationLanguage(), kind, turn});
   return transact(id => api(`/api/conversations/${id}/media?${query}`, {
@@ -509,7 +540,7 @@ async function showHistory() {
   } catch (error) { showError(error.message); }
 }
 
-function home({clear = false} = {}) {
+function home({clear = false, view = "home"} = {}) {
   if (state.busy) return;
   cancelListen();
   speech.halt();
@@ -521,7 +552,7 @@ function home({clear = false} = {}) {
     state.typing = false;
     lastSpoken = null;
   }
-  state.view = "home";
+  state.view = view;
   render();
   window.scrollTo(0, 0);
 }
@@ -575,6 +606,38 @@ async function runCommand(action, text = "") {
   return true;
 }
 
+root.addEventListener("kisan:action", event => {
+  speech.unlock();
+  if (event.detail === "home") home();
+  if (event.detail === "history") void showHistory();
+  if (event.detail === "language") openModal("language");
+  if (event.detail === "doctor") {
+    home({view: "doctor"});
+    openModal("camera");
+  }
+  if (event.detail === "ask") {
+    if (state.recording) { speech.finish(); return; }
+    if (state.view !== "ask") home({view: "ask"});
+    void record();
+  }
+});
+
+async function deleteConversation(id) {
+  if (state.busy || !window.confirm(t("confirmDelete"))) return;
+  try {
+    const response = await fetch(`/api/conversations/${id}`, {method: "DELETE"});
+    if (!response.ok) throw new Error("error");
+    if (state.chat?.id === id) {
+      state.chat = null;
+      state.replyLanguage = null;
+      lastSpoken = null;
+    }
+    await showHistory();
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
 root.addEventListener("click", event => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
@@ -583,11 +646,18 @@ root.addEventListener("click", event => {
   speech.unlock();
   if (action === "home") home();
   else if (action === "open") openConversation(id);
+  else if (action === "delete") void deleteConversation(id);
   else if (action === "mic" || action === "language-mic") record(action === "language-mic");
   else if (action === "close") closeModal();
   else if (action === "language" || action === "camera" || action === "help") openModal(action, target);
   else if (action === "set-language") selectLanguage(code);
   else if (action === "unsupported-language") showError("unavailableLang");
+  else if (action === "pest-help") submit(t("pest"), "crop");
+  else if (action === "video-quick") {
+    openModal("camera", target);
+    document.getElementById("pick-file")?.setAttribute("accept", "video/*");
+    document.getElementById("pick-file")?.click();
+  }
   else if (action === "topic") submit(copy[state.lang].topicsList.find(row => row[0] === topic)[2], topic);
   else if (action === "type") {
     state.typing = !state.typing;
@@ -640,7 +710,11 @@ window.addEventListener("pagehide", () => {
   speech.halt();
 });
 
-const configResults = await Promise.allSettled([api("/languages.json"), api("/api/config")]);
+const configResults = await Promise.allSettled([api("/api/languages"), api("/api/config")]);
 if (configResults[0].status === "fulfilled") languages = configResults[0].value;
-if (configResults[1].status === "fulfilled") speech = new Speech(configResults[1].value.speech, speaking, showError);
+if (configResults[1].status === "fulfilled") {
+  adviceMode = configResults[1].value.mode;
+  state.provider ||= configResults[1].value.speech_preference;
+  speech = new Speech(configResults[1].value.speech, speaking, showError);
+}
 render();

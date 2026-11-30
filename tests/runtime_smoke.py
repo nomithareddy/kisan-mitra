@@ -42,7 +42,7 @@ def run():
             sample = audio(phrase, language)
             if FIXTURES:
                 sample = (Path(FIXTURES) / f"{language}-{n}.wav").read_bytes()
-            transcript = request(f"/api/transcribe?language={language}", sample)
+            transcript = request(f"/api/speech/transcribe?language={language}", sample)
             assert transcript["text"], (language, phrase, transcript)
             chat = request(path + "/turns", {
                 "text": transcript["text"], "language": language, "turn": str(n),
@@ -57,7 +57,7 @@ def run():
         print(f"{language}: real audio transcription, follow-up, answer audio and memory passed", flush=True)
 
     clip = subprocess.check_output([
-        "docker", "compose", "exec", "-T", "kisan-mitra", "ffmpeg", "-v", "error",
+        "docker", "compose", "exec", "-T", "backend", "ffmpeg", "-v", "error",
         "-f", "lavfi", "-i", "color=c=yellow:s=320x240:r=10:d=3",
         "-c:v", "mpeg4", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1",
     ])

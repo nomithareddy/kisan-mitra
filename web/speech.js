@@ -43,7 +43,7 @@ class LocalRecognition {
       update("transcribing");
       this.controller = new AbortController();
       const query = new URLSearchParams({language, fallback});
-      const response = await fetch(`/api/transcribe?${query}`, {
+      const response = await fetch(`/api/speech/transcribe?${query}`, {
         method: "POST", body: blob, signal: this.controller.signal,
       });
       const data = await response.json();
@@ -109,6 +109,50 @@ class BrowserRecognition {
   cancel() { this.recognition?.abort(); }
 }
 
+let androidPort;
+let androidReply;
+
+window.addEventListener("message", event => {
+  if (event.data !== "kisan-native-v1" || !event.ports[0]) return;
+  androidPort?.close();
+  androidPort = event.ports[0];
+  androidPort.onmessage = ({data}) => {
+    if (!androidReply) return;
+    try {
+      androidReply(JSON.parse(data));
+    } catch {
+      androidReply({error: "voiceUnavailable"});
+    }
+  };
+  androidPort.postMessage("ready");
+});
+
+class AndroidRecognition {
+  run(locale, update) {
+    return new Promise((resolve, reject) => {
+      const finish = result => {
+        clearTimeout(timeout);
+        if (androidReply === finish) androidReply = null;
+        this.finish = null;
+        if (result.error) reject(new SpeechError(result.error));
+        else resolve({text: String(result.text || ""), language: null, provider: "android"});
+      };
+      const timeout = setTimeout(() => finish({error: "noSpeech"}), 35_000);
+      androidReply = finish;
+      this.finish = finish;
+      try {
+        androidPort.postMessage(locale);
+        update("listening");
+      } catch {
+        finish({error: "voiceUnavailable"});
+      }
+    });
+  }
+
+  stop() { /* The device's voice dialogue owns recording controls. */ }
+  cancel() { this.finish?.({error: "cancelled"}); }
+}
+
 export class Speech {
   constructor(capabilities, onSpeaking, onPlaybackError) {
     this.capabilities = capabilities;
@@ -121,6 +165,7 @@ export class Speech {
   choices() {
     return [
       ...(this.local.supported && this.capabilities.transcribe ? ["local"] : []),
+      ...(androidPort ? ["android"] : []),
       ...(this.browser.supported ? ["browser"] : []),
     ];
   }
@@ -129,7 +174,11 @@ export class Speech {
     const choices = this.choices();
     const selected = choices.includes(provider) ? provider : choices[0];
     if (!selected) throw new SpeechError("voiceUnavailable");
-    const active = selected === "local" ? new LocalRecognition() : new BrowserRecognition();
+    const active = {
+      local: () => new LocalRecognition(),
+      android: () => new AndroidRecognition(),
+      browser: () => new BrowserRecognition(),
+    }[selected]();
     this.active = active;
     try {
       return await active.run(selected === "local" ? language : locale, update, fallback);

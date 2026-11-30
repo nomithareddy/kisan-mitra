@@ -1,6 +1,9 @@
 export const copy = {
   en: {
-    tagline: "Speak, Show, Unsolve.", home: "Home", history: "Conversations", language: "Language",
+    assessment: "Assessment details", possibleCauses: "Possible causes", prevention: "Prevention",
+    deleteChat: "Delete", confirmDelete: "Permanently delete this conversation and its photos?", demoMode: "Keyless demo guidance", aiMode: "AI-assisted guidance", fallbackMode: "Local guidance · AI provider unavailable",
+    videoQuick: "Add a crop video", pest: "Pest control",
+    tagline: "Speak. Show. Solve.", home: "Home", history: "Conversations", language: "Language",
     heroLabel: "VOICE-FIRST FARM ASSISTANT", heroLine1: "Your field.", heroLine2: "Your voice.",
     heroBody: "Talk about your crop, show what you see, and get practical farming guidance in your language.",
     voiceLabel: "VOICE ASSISTANT", ready: "How can I help you today?", micCaption: "Tap to speak",
@@ -38,10 +41,14 @@ export const copy = {
     saved: "Conversations are saved on this installation.", keyless: "Runs without an API key",
     evidence: "Crop guidance", help: "Voice commands", commandIntro: "Say a command after tapping the microphone.",
     auto: "Detect the spoken language", fixed: "Use the selected language for speech recognition",
-    mode: "Recognition language", localMode: "On this server", browserMode: "Browser speech service",
+    mode: "Recognition language", localMode: "On this server", browserMode: "Browser speech service", androidMode: "Android voice typing",
     provider: "Speech provider", dictate: "Use your device dictation or Wispr Flow in this field.",
   },
   te: {
+    assessment: "పరిశీలన వివరాలు", possibleCauses: "సాధ్యమైన కారణాలు", prevention: "నివారణ",
+    androidMode: "ఆండ్రాయిడ్ మాటల గుర్తింపు",
+    deleteChat: "తొలగించండి", confirmDelete: "ఈ సంభాషణను, ఫోటోలను శాశ్వతంగా తొలగించాలా?", demoMode: "కీ అవసరం లేని నమూనా మార్గదర్శకం", aiMode: "ఏఐ సహాయంతో మార్గదర్శకం", fallbackMode: "ఏఐ అందుబాటులో లేదు. స్థానిక మార్గదర్శకం",
+    videoQuick: "పంట వీడియో జోడించండి", pest: "పురుగు నియంత్రణ",
     tagline: "మాట్లాడండి. చూపించండి. పరిష్కరించండి.", home: "మొదటి పేజీ", history: "సంభాషణలు", language: "భాష",
     heroLabel: "మాటలతో వ్యవసాయ సహాయం", heroLine1: "మీ పొలం.", heroLine2: "మీ మాట.",
     heroBody: "మీ పంట గురించి చెప్పండి, సమస్యను చూపించండి, మీ భాషలో వ్యవసాయ సలహా పొందండి.",
@@ -84,6 +91,10 @@ export const copy = {
     provider: "మాటల సేవ", dictate: "ఇక్కడ మీ పరికర డిక్టేషన్ లేదా Wispr Flow వాడవచ్చు.",
   },
   hi: {
+    assessment: "आकलन का विवरण", possibleCauses: "संभावित कारण", prevention: "रोकथाम",
+    androidMode: "एंड्रॉइड वॉइस टाइपिंग",
+    deleteChat: "हटाएँ", confirmDelete: "यह बातचीत और इससे जुड़ी तस्वीरें हमेशा के लिए हटाएँ?", demoMode: "बिना कुंजी का डेमो मार्गदर्शन", aiMode: "एआई की मदद से मार्गदर्शन", fallbackMode: "एआई उपलब्ध नहीं। स्थानीय मार्गदर्शन",
+    videoQuick: "फसल का वीडियो जोड़ें", pest: "कीट नियंत्रण",
     tagline: "बोलें। दिखाएँ। हल पाएँ।", home: "होम", history: "बातचीत", language: "भाषा",
     heroLabel: "बोलकर खेती की मदद", heroLine1: "आपका खेत।", heroLine2: "आपकी आवाज़।",
     heroBody: "अपनी फसल के बारे में बोलें, समस्या दिखाएँ और अपनी भाषा में खेती की सलाह पाएँ।",

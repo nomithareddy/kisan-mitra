@@ -1,0 +1,38 @@
+[
+  {
+    "id":"pm-kisan", "url":"https://pmkisan.gov.in/",
+    "aliases":["pm kisan","pm-kisan","pmkisan","पीएम किसान","పీఎం కిసాన్","పిఎం కిసాన్"],
+    "name":["PM-KISAN","పీఎం కిసాన్","पीएम किसान"],
+    "summary":["Income support for eligible landholding farmer families.","అర్హత గల భూయజమాని రైతు కుటుంబాలకు ఆదాయ సహాయం.","पात्र भूमिधारक किसान परिवारों को आय सहायता।"],
+    "eligibility":["Check the official eligibility and exclusion list.","అర్హతలు, మినహాయింపులను అధికారిక పోర్టల్‌లో చూడండి.","पात्रता और अपवर्जन की सूची पोर्टल पर देखें।"],
+    "documents":["The official process can ask for identity, land and bank records.","అధికారిక ప్రక్రియలో గుర్తింపు, భూమి, బ్యాంకు రికార్డులు అడగవచ్చు.","आधिकारिक प्रक्रिया में पहचान, भूमि और बैंक के रिकॉर्ड माँगे जा सकते हैं।"],
+    "apply":["Use Farmers Corner or a Common Service Centre to register or check status.","నమోదు లేదా స్థితి కోసం రైతుల విభాగం లేదా సేవా కేంద్రాన్ని సంప్రదించండి.","पंजीकरण या स्थिति के लिए किसान कॉर्नर या सामान्य सेवा केंद्र जाएँ।"]
+  },
+  {
+    "id":"pmfby", "source_year":2023, "reference":"https://pmfby.gov.in/downloads", "url":"https://pmfby.gov.in/",
+    "aliases":["pmfby","fasal bima","crop insurance","फसल बीमा","పంట బీమా"],
+    "name":["PM Fasal Bima Yojana","పీఎం ఫసల్ బీమా యోజన","प्रधानमंत्री फसल बीमा योजना"],
+    "summary":["Crop insurance for notified crops and perils.","నోటిఫై చేసిన పంటలు, నష్టాలకు పంట బీమా.","अधिसूचित फसलों और जोखिमों के लिए फसल बीमा।"],
+    "eligibility":["Confirm the notified crop, area and enrolment deadline for your state and season.","మీ రాష్ట్రం, సీజన్‌కు పంట, ప్రాంతం, నమోదు గడువు చూడండి.","अपने राज्य और मौसम के लिए फसल, क्षेत्र और नामांकन की अंतिम तारीख देखें।"],
+    "documents":["Ask your insurer about sowing, land or tenancy records and bank details.","విత్తిన వివరాలు, భూమి లేదా కౌలు రికార్డులు, బ్యాంకు వివరాల గురించి బీమా సంస్థను అడగండి.","बुवाई, भूमि या पट्टे और बैंक दस्तावेज़ों के बारे में बीमाकर्ता से पूछें।"],
+    "apply":["Use the official portal, the notified insurer or a participating bank.","అధికారిక పోర్టల్, నియమిత బీమా సంస్థ లేదా బ్యాంకును సంప్రదించండి.","आधिकारिक पोर्टल, अधिसूचित बीमाकर्ता या बैंक से संपर्क करें।"]
+  },
+  {
+    "id":"kcc", "source_year":2026, "url":"https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13522",
+    "aliases":["kcc","kisan credit","किसान क्रेडिट","కిసాన్ క్రెడిట్"],
+    "name":["Kisan Credit Card","కిసాన్ క్రెడిట్ కార్డు","किसान क्रेडिट कार्ड"],
+    "summary":["A bank credit facility for eligible farming expenses.","అర్హత గల వ్యవసాయ ఖర్చులకు బ్యాంకు రుణ సదుపాయం.","पात्र खेती के खर्चों के लिए बैंक ऋण सुविधा।"],
+    "eligibility":["Ask the bank about eligibility for owner cultivators, tenants and eligible farmer groups.","యజమాని రైతులు, కౌలు రైతులు, రైతు సంఘాల అర్హత గురించి బ్యాంకును అడగండి.","भूमिधारक, किरायेदार और किसान समूहों की पात्रता बैंक से पूछें।"],
+    "documents":["The lender can request identification, crop and cultivation records.","రుణదాత గుర్తింపు, పంట, సాగు పత్రాలు అడగవచ్చు.","ऋणदाता पहचान, फसल और खेती के दस्तावेज़ माँग सकता है।"],
+    "apply":["Ask your bank for its current Kisan Credit Card application and terms.","ప్రస్తుత దరఖాస్తు, నిబంధనల కోసం మీ బ్యాంకును అడగండి.","वर्तमान आवेदन और शर्तों के लिए अपने बैंक से पूछें।"]
+  },
+  {
+    "id":"soil-health-card", "url":"https://soilhealth.dac.gov.in/",
+    "aliases":["soil health card","मृदा स्वास्थ्य कार्ड","నేల ఆరోగ్య కార్డు","భూసార కార్డు"],
+    "name":["Soil Health Card","భూసార ఆరోగ్య కార్డు","मृदा स्वास्थ्य कार्ड"],
+    "summary":["A soil report with nutrient and amendment recommendations.","పోషకాలు, నేల సవరణల సూచనలతో భూసార నివేదిక.","पोषक तत्व और मिट्टी सुधार की सिफारिशों वाली रिपोर्ट।"],
+    "eligibility":["Confirm local sample collection through your agriculture office.","స్థానిక నమూనా సేకరణ కోసం వ్యవసాయ కార్యాలయాన్ని అడగండి.","स्थानीय नमूना संग्रह की जानकारी कृषि कार्यालय से लें।"],
+    "documents":["Keep plot, crop and sampling details available.","పొలం, పంట, నమూనా వివరాలను సిద్ధంగా ఉంచండి.","खेत, फसल और नमूने की जानकारी तैयार रखें।"],
+    "apply":["Check the official portal or contact a soil testing lab or local agriculture office.","పోర్టల్ చూడండి లేదా భూసార పరీక్షశాల, వ్యవసాయ కార్యాలయాన్ని సంప్రదించండి.","पोर्टल देखें या मिट्टी परीक्षण केंद्र अथवा कृषि कार्यालय से संपर्क करें।"]
+  }
+]

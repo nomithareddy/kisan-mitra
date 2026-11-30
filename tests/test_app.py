@@ -1,21 +1,18 @@
 import io
-import json
 import tempfile
-import threading
 import unittest
-from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import HTTPCookieProcessor, Request, build_opener
 from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
+from fastapi.testclient import TestClient
 
 from app.advisor import advise
 from app.language_id import SpokenLanguageDetector
 from app.media import MediaError, inspect
-from app.server import Server
+from app.server import create_app
 from app.store import Store
 
 CASES = (
@@ -149,32 +146,33 @@ class ApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
         cls.store = Store(cls.directory.name)
-        cls.server = Server(("127.0.0.1", 0), cls.store)
-        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
-        cls.worker = threading.Thread(target=cls.server.serve_forever, daemon=True)
-        cls.worker.start()
+        cls.app = create_app(cls.store)
+        cls.client = TestClient(cls.app)
+        cls.client.__enter__()
 
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.worker.join()
+        cls.client.__exit__(None, None, None)
+        cls.store.engine.dispose()
         cls.directory.cleanup()
 
     def setUp(self):
-        self.client = build_opener(HTTPCookieProcessor(CookieJar()))
+        self.client.cookies.clear()
 
     def request(self, path, body=None, client=None):
         client = client or self.client
-        headers = {}
         if isinstance(body, dict):
-            body = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
-        with client.open(Request(self.base + path, data=body, headers=headers), timeout=5) as response:
-            raw = response.read()
-            if response.headers.get_content_type() == "application/json":
-                return json.loads(raw)
-            return raw
+            response = client.post(path, json=body)
+        elif body is not None:
+            response = client.post(path, content=body)
+        else:
+            response = client.get(path)
+        if response.is_error:
+            raise HTTPError(str(response.url), response.status_code, response.reason_phrase,
+                            response.headers, io.BytesIO(response.content))
+        if response.headers.get("content-type", "").startswith("application/json"):
+            return response.json()
+        return response.content
 
     def test_serves_assets_and_config(self):
         self.assertIn(b"Kisan Mitra", self.request("/"))
@@ -233,7 +231,7 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(self.request(url).startswith(b"\xff\xd8"))
         self.assertEqual(self.request("/api/conversations")[0]["crop"], "rice")
         self.assertEqual(self.request(path)["messages"], image["messages"])
-        other = build_opener(HTTPCookieProcessor(CookieJar()))
+        other = TestClient(self.app)
         self.assertEqual(self.request("/api/conversations", client=other), [])
         for protected in (path, url):
             with self.assertRaises(HTTPError) as error:
@@ -261,3 +259,76 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_api_contract_and_demo_reference_pack(tmp_path):
+    with TestClient(create_app(Store(tmp_path))) as client:
+        paths = client.get("/openapi.json").json()["paths"]
+        assert {"/api/chat", "/api/analyze/image", "/api/analyze/video", "/api/speech/transcribe",
+                "/api/weather", "/api/schemes", "/api/market-prices"} <= paths.keys()
+        assert len(client.get("/api/demo-scenarios").json()) == 10
+        schemes = client.get("/api/schemes?language=te").json()
+        assert {item["id"] for item in schemes} == {"pm-kisan", "pmfby", "kcc", "soil-health-card"}
+        assert "బీమా" in next(item["summary"] for item in schemes if item["id"] == "pmfby")
+        with patch.dict("os.environ", {"MARKET_API_KEY": "", "FARM_WEATHER": "0"}):
+            price = client.get("/api/market-prices?crop=tomato&district=Guntur").json()
+            assert price["mode"] == "sample" and price["unit"] == "INR/quintal"
+            assert client.get("/api/weather?place=Guntur").status_code == 503
+
+
+def test_delete_removes_preview_and_protects_other_browser(tmp_path):
+    app = create_app(Store(tmp_path))
+    with TestClient(app) as client:
+        chat = client.post("/api/chat", json={"text": "My tomato leaves have brown spots."}).json()
+        path = "/api/conversations/" + chat["id"]
+        result = client.post(path + "/media?kind=image", content=image_bytes("#d5b329")).json()
+        preview_path = "/api/media/" + result["messages"][-2]["media"]["id"]
+        other = TestClient(app)
+        assert other.delete(path).status_code == 404
+        assert client.get(preview_path).status_code == 200
+        assert client.delete(path).status_code == 204
+        assert client.get(preview_path).status_code == 404
+        assert client.get(path).status_code == 404
+        assert client.get("/api/conversations").json() == []
+
+
+def test_structured_visual_has_no_unsupported_certainty_or_severity(tmp_path):
+    with TestClient(create_app(Store(tmp_path))) as client:
+        response = client.post("/api/analyze/image", params={"text": "My tomato leaves have spots for three days"},
+                               content=image_bytes("#d5b329"))
+        assert response.status_code == 200
+        answer = response.json()["answer"]
+        assert answer["mode"] == "demo"
+        assert answer["assessment"]["crop"] == "tomato"
+        assert answer["assessment"]["severity"] is None
+        assert answer["assessment"]["confidence"] == "limited"
+        assert answer["assessment"]["yellow_brown_pct"] == 100
+        assert answer["assessment"]["next_steps"]
+        assert "preliminary" in answer["text"]
+        assert client.post("/api/analyze/video", content=b"").status_code == 400
+
+
+def test_failed_ai_returns_existing_advice(tmp_path):
+    with patch.dict("os.environ", {"FARM_AI_PROVIDER": "openai", "OPENAI_API_KEY": "test-key"}):
+        with patch("app.intelligence.Provider.assess", side_effect=TimeoutError):
+            with TestClient(create_app(Store(tmp_path))) as client:
+                response = client.post("/api/chat", json={"text": "My rice leaves have spots for three days."})
+                answer = response.json()["messages"][-1]
+                assert answer["mode"] == "fallback"
+                assert "blast" in answer["text"]
+
+
+def test_weather_dashboard_real_fields_with_mock_upstream():
+    from app.services import weather_summary
+
+    payload = {
+        "current": {"temperature_2m": 27, "relative_humidity_2m": 65, "wind_speed_10m": 12, "time": "2026-11-30T10:00"},
+        "daily": {"time": ["2026-11-30"], "temperature_2m_max": [32],
+                  "precipitation_probability_max": [70], "precipitation_sum": [8.2]},
+    }
+    with patch.dict("os.environ", {"FARM_WEATHER": "1"}):
+        with patch("app.services.fetch_json", return_value=payload):
+            forecast = weather_summary("", "hi", 16.306, 80.437)
+            assert forecast["current"]["humidity"] == 65
+            assert forecast["forecast"][0]["chance"] == 70
+            assert forecast["mode"] == "live"

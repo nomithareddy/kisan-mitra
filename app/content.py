@@ -96,5 +96,27 @@ COPY = {
 }
 
 
+COPY.update({
+    "sample_price": ("Example only: ₹{price} per quintal. This is demonstration data. Check e-NAM or your mandi before selling.",
+                     "ఇది నమూనా మాత్రమే. క్వింటాలుకు ₹{price}. అమ్మే ముందు ఈ-నామ్ లేదా మీ మార్కెట్‌లో ధర చూడండి.",
+                     "केवल उदाहरण: ₹{price} प्रति क्विंटल। यह प्रदर्शन का आँकड़ा है। बेचने से पहले ई-नाम या अपनी मंडी में भाव देखें।"),
+    "scheme_overview": ("Ask about PM-KISAN, crop insurance, Kisan Credit Card or Soil Health Card. Use official sources to check current eligibility.",
+                        "పీఎం కిసాన్, పంట బీమా, కిసాన్ క్రెడిట్ కార్డు లేదా భూసార కార్డు గురించి అడగండి. అర్హత కోసం అధికారిక సమాచారం చూడండి.",
+                        "पीएम किसान, फसल बीमा, किसान क्रेडिट कार्ड या मृदा स्वास्थ्य कार्ड के बारे में पूछें। वर्तमान पात्रता आधिकारिक स्रोत पर देखें।"),
+    "harvest": ("Check maturity on several plants and confirm the market's preferred stage. Harvest in dry conditions when possible. Keep damaged produce separate and shade the healthy produce.",
+                "కొన్ని మొక్కల్లో పక్వతను చూసి మార్కెట్‌కు కావాల్సిన దశను తెలుసుకోండి. వీలైతే పొడి వాతావరణంలో కోయండి. దెబ్బతిన్న దిగుబడిని వేరుగా ఉంచి, మిగతాది నీడలో పెట్టండి.",
+                "कई पौधों में पकने की स्थिति देखें और बाज़ार की पसंद पूछें। संभव हो तो सूखे मौसम में कटाई करें। क्षतिग्रस्त उपज अलग और अच्छी उपज छाया में रखें।"),
+    "organic": ("Start with a soil test and well-rotted compost. Improve drainage, rotate crops and scout regularly. Ask your local extension officer which inputs are suitable or permitted for your farm.",
+                "భూసార పరీక్ష, బాగా కుళ్లిన కంపోస్టుతో మొదలుపెట్టండి. నీరు నిలవకుండా చూసి పంట మార్పిడి చేయండి. మీ పొలానికి సరైన ఉత్పత్తుల గురించి స్థానిక వ్యవసాయ అధికారిని అడగండి.",
+                "मिट्टी की जाँच और अच्छी तरह सड़ी कम्पोस्ट से शुरू करें। जल निकासी सुधारें, फसल चक्र अपनाएँ और नियमित निरीक्षण करें। उपयुक्त या अनुमत सामग्री के लिए कृषि अधिकारी से पूछें।"),
+    "general_safety": ("Kisan Mitra provides general agricultural guidance. For serious crop disease or chemical treatment decisions, consult a qualified agricultural expert.",
+                       "కిసాన్ మిత్ర సాధారణ వ్యవసాయ సూచనలు ఇస్తుంది. తీవ్రమైన పంట తెగులు లేదా రసాయన చికిత్స నిర్ణయాలకు వ్యవసాయ నిపుణుడిని సంప్రదించండి.",
+                       "किसान मित्र सामान्य कृषि मार्गदर्शन देता है। गंभीर फसल रोग या रासायनिक उपचार के फैसले के लिए कृषि विशेषज्ञ से सलाह लें।"),
+    "visual_safety": ("The visual evidence is preliminary. Ask a local agriculture extension officer to confirm before treating if damage spreads.",
+                      "చిత్ర పరిశీలన ప్రాథమికం. నష్టం వ్యాపిస్తే చికిత్సకు ముందు స్థానిక వ్యవసాయ అధికారితో నిర్ధారించుకోండి.",
+                      "तस्वीर का आकलन शुरुआती है। नुकसान फैलने पर उपचार से पहले स्थानीय कृषि अधिकारी से पुष्टि कराएँ।"),
+})
+
+
 def say(key, language, **values):
     return COPY[key][LANGS.index(language)].format(**values)

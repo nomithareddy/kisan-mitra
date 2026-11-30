@@ -51,7 +51,7 @@ def run(directory):
                         for i in range(2)]
             page.add_init_script("window.testSpeech = " + json.dumps(fixtures) + ";\n" + MIC_FIXTURES)
             page.goto(BASE)
-            page.locator('[data-action="language"]').click()
+            page.locator('.topbar [data-action="language"]').click()
             page.locator(f'[data-code="{language}"]').click()
             expect(page.locator("html")).to_have_attribute("lang", language)
             expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
@@ -61,7 +61,7 @@ def run(directory):
                 microphone.click()
                 expect(microphone).to_have_attribute("aria-pressed", "true")
                 page.locator(f'html[data-fixture-ended="{n}"]').wait_for(state="attached", timeout=15_000)
-                with page.expect_response(lambda response: "/api/transcribe?" in response.url,
+                with page.expect_response(lambda response: "/api/speech/transcribe?" in response.url,
                                           timeout=95_000) as transcription:
                     microphone.click()
                 assert transcription.value.ok and transcription.value.json()["text"]
@@ -78,7 +78,7 @@ def run(directory):
                 })
                 expect(page.locator(".user-message img")).to_be_visible(timeout=10_000)
                 expect(page.locator(".assistant-message").last).to_contain_text("100 percent")
-            page.locator('.nav [data-action="history"]').click()
+            page.locator('.app-tabs button:nth-child(4)').click()
             page.locator(".history-row").first.click()
             expect(page.locator(".assistant-message").nth(1)).to_contain_text(expected)
             assert not errors, errors
