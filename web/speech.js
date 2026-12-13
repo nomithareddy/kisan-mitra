@@ -2,13 +2,37 @@ export class SpeechError extends Error {}
 
 const REPLY_VOICES = {en: "Samantha", te: "Geeta"};
 
+function finishOnPause(context, stream, finish) {
+  if (context?.state !== "running") return null;
+  const input = context.createMediaStreamSource(stream);
+  const analyser = context.createAnalyser();
+  input.connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const started = performance.now();
+  let lastSpeech = null;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const level = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+    const now = performance.now();
+    if (level > 0.016) lastSpeech = now;
+    const silent = lastSpeech === null ? now - started > 12_000 : now - lastSpeech > 1_350;
+    if (silent) finish();
+  }, 100);
+  return () => {
+    clearInterval(timer);
+    input.disconnect();
+    analyser.disconnect();
+  };
+}
+
 class RecordedRecognition {
-  constructor(provider) {
+  constructor(provider, context) {
     this.provider = provider;
+    this.context = context;
     this.cancelled = false;
   }
 
-  async run(language, update, fallback) {
+  async run(language, update, {fallback, languageChoice}) {
     this.cancelled = false;
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     const release = () => stream.getTracks().forEach(track => track.stop());
@@ -32,10 +56,13 @@ class RecordedRecognition {
       recorder.start();
       update("listening");
       const timer = setTimeout(this.finish, 28_000);
+      let stopPauseTimer;
       let blob;
       try {
+        stopPauseTimer = finishOnPause(this.context, stream, this.finish);
         blob = await recording;
       } finally {
+        stopPauseTimer?.();
         clearTimeout(timer);
         release();
         this.finish = null;
@@ -45,6 +72,7 @@ class RecordedRecognition {
       update("transcribing");
       this.controller = new AbortController();
       const query = new URLSearchParams({language, fallback, provider: this.provider});
+      if (languageChoice) query.set("purpose", "language-choice");
       const response = await fetch(`/api/speech/transcribe?${query}`, {
         method: "POST", body: blob, signal: this.controller.signal,
       });
@@ -71,13 +99,14 @@ class BrowserRecognition {
     this.supported = Boolean(this.Recognition);
   }
 
-  run(locale, update) {
+  run(locale, update, {languageChoice}) {
     return new Promise((resolve, reject) => {
       const recognition = new this.Recognition();
       this.recognition = recognition;
       recognition.lang = locale;
       recognition.interimResults = true;
-      let finalText = "";
+      if (languageChoice) recognition.maxAlternatives = 4;
+      const finals = [];
       const settle = (handler, value) => {
         if (this.recognition === recognition) this.recognition = null;
         handler(value);
@@ -87,10 +116,10 @@ class BrowserRecognition {
         let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const result = event.results[i];
-          if (result.isFinal) finalText += `${result[0].transcript} `;
+          if (result.isFinal) finals[i] = Array.from(result, option => option.transcript);
           else interim += result[0].transcript;
         }
-        update("listening", (finalText + interim).trim());
+        update("listening", [...finals.map(options => options[0]), interim].join(" ").trim());
       };
       recognition.onerror = event => {
         const reason = {"not-allowed": "permission", "service-not-allowed": "permission",
@@ -98,7 +127,11 @@ class BrowserRecognition {
           "audio-capture": "voiceUnavailable", "language-not-supported": "voiceUnavailable"}[event.error];
         settle(reject, new SpeechError(reason || "error"));
       };
-      recognition.onend = () => settle(resolve, {text: finalText.trim(), language: null, provider: "browser"});
+      recognition.onend = () => settle(resolve, {
+        text: finals.map(options => options[0]).join(" ").trim(),
+        alternatives: languageChoice && finals.length === 1 ? finals[0].slice(1) : [],
+        language: null, provider: "browser",
+      });
       try {
         recognition.start();
       } catch {
@@ -130,14 +163,19 @@ window.addEventListener("message", event => {
 });
 
 class AndroidRecognition {
-  run(locale, update) {
+  run(locale, update, {languageChoice}) {
     return new Promise((resolve, reject) => {
       const finish = result => {
         clearTimeout(timeout);
         if (androidReply === finish) androidReply = null;
         this.finish = null;
         if (result.error) reject(new SpeechError(result.error));
-        else resolve({text: String(result.text || ""), language: null, provider: "android"});
+        else resolve({
+          text: String(result.text || ""),
+          alternatives: languageChoice && Array.isArray(result.alternatives)
+            ? result.alternatives.filter(value => typeof value === "string") : [],
+          language: null, provider: "android",
+        });
       };
       const timeout = setTimeout(() => finish({error: "noSpeech"}), 35_000);
       androidReply = finish;
@@ -173,19 +211,19 @@ export class Speech {
     ];
   }
 
-  async listen(language, locale, provider, update, fallback) {
+  async listen(language, locale, provider, update, {fallback, pauseDetection = false, languageChoice = false}) {
     const choices = this.choices();
     const selected = choices.includes(provider) ? provider : choices[0];
     if (!selected) throw new SpeechError("voiceUnavailable");
     const active = {
-      local: () => new RecordedRecognition("local"),
+      local: () => new RecordedRecognition("local", pauseDetection ? this.context : null),
       android: () => new AndroidRecognition(),
       browser: () => new BrowserRecognition(),
-      wispr: () => new RecordedRecognition("wispr"),
+      wispr: () => new RecordedRecognition("wispr", pauseDetection ? this.context : null),
     }[selected]();
     this.active = active;
     try {
-      return await active.run(active instanceof RecordedRecognition ? language : locale, update, fallback);
+      return await active.run(active instanceof RecordedRecognition ? language : locale, update, {fallback, languageChoice});
     } catch (error) {
       if (error.name === "NotAllowedError") throw new SpeechError("permission");
       if (error.name === "NotFoundError" || error.name === "NotReadableError") throw new SpeechError("voiceUnavailable");
@@ -224,18 +262,58 @@ export class Speech {
       || local[0] || (!this.capabilities.synthesize && matching[0]);
   }
 
-  async speak(text, language, locale) {
+  async playServerAudio(path, text, language, controller, end) {
+    if (!this.context) throw new SpeechError("playback");
+    const response = await fetch(path, {
+      method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text, language}),
+    });
+    if (!response.ok) throw new SpeechError("playback");
+    const audio = await this.context.decodeAudioData(await response.arrayBuffer());
+    if (controller.signal.aborted) return;
+    if (this.context.state !== "running") throw new SpeechError("playback");
+    const source = this.context.createBufferSource();
+    source.buffer = audio;
+    source.connect(this.context.destination);
+    source.onended = () => end(true);
+    source.start();
+    this.node = source;
+    this.onSpeaking(true);
+  }
+
+  async speak(text, language, locale, afterPlayback) {
     this.halt();
     const controller = new AbortController();
     this.playback = controller;
-    const end = () => {
+    const end = completed => {
       if (this.playback !== controller) return;
       this.playback = null;
       this.node = null;
       this.onSpeaking(false);
+      if (completed) afterPlayback?.();
     };
+    const playLocal = async () => {
+      if (controller.signal.aborted) return;
+      try {
+        if (!this.capabilities.synthesize) throw new SpeechError("playback");
+        await this.playServerAudio("/api/speech", text, language, controller, end);
+      } catch {
+        if (!controller.signal.aborted) this.onPlaybackError("playback");
+        end(false);
+      }
+    };
+
+    if (this.capabilities.sarvam && this.context) {
+      try {
+        await this.playServerAudio("/api/speech?provider=sarvam", text, language, controller, end);
+        return;
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+    }
+
     const native = this.nativeVoice(language, locale);
-    if (native || (!this.capabilities.synthesize && window.SpeechSynthesisUtterance)) {
+    if (window.SpeechSynthesisUtterance && (native || !this.capabilities.synthesize)) {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = native?.lang || locale;
       if (native) utterance.voice = native;
@@ -243,34 +321,15 @@ export class Speech {
       utterance.onstart = () => {
         if (this.playback === controller) this.onSpeaking(true);
       };
-      utterance.onend = end;
-      utterance.onerror = () => {
-        if (!controller.signal.aborted) this.onPlaybackError("playback");
-        end();
-      };
-      window.speechSynthesis.speak(utterance);
-      return;
+      utterance.onend = () => end(true);
+      utterance.onerror = () => void playLocal();
+      try {
+        window.speechSynthesis.speak(utterance);
+        return;
+      } catch {
+        // Some WebViews expose speech synthesis without a working engine.
+      }
     }
-    try {
-      if (!this.context || !this.capabilities.synthesize) throw new SpeechError("playback");
-      const response = await fetch("/api/speech", {
-        method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text, language}),
-      });
-      if (!response.ok) throw new SpeechError("playback");
-      const audio = await this.context.decodeAudioData(await response.arrayBuffer());
-      if (controller.signal.aborted) return;
-      if (this.context.state !== "running") throw new SpeechError("playback");
-      const source = this.context.createBufferSource();
-      source.buffer = audio;
-      source.connect(this.context.destination);
-      source.onended = end;
-      this.node = source;
-      source.start();
-      this.onSpeaking(true);
-    } catch {
-      if (!controller.signal.aborted) this.onPlaybackError("playback");
-      end();
-    }
+    await playLocal();
   }
 }

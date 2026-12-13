@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kisan Mitra · Interactive C4 architecture</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ink: #1a2b21; --mute: #475950; --green: #12513b; --canvas: #f6f8f1;
+      --surface: #fff; --mint: #e6f1e8; --line: #cad9ce; --wire: #5b8270; --warm: #f9edda;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); }
+    header, main, footer { width: min(1180px, calc(100% - 44px)); margin-inline: auto; }
+    header { padding-block: 34px 20px; }
+    h1, h2, h3, h4, p { margin: 0; }
+    h1 { font-size: clamp(35px, 5.7vw, 58px); line-height: 1.04; letter-spacing: -.055em; color: var(--green); }
+    h2 { font-size: clamp(26px, 4vw, 38px); line-height: 1.13; letter-spacing: -.037em; }
+    h3 { font-size: 18px; letter-spacing: -.015em; }
+    h4 { font-size: 16px; line-height: 1.3; }
+    .intro { color: var(--mute); font-size: 17px; line-height: 1.5; margin-top: 10px; max-width: 700px; }
+    a { color: var(--green); text-underline-offset: 3px; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #168275; outline-offset: 4px; }
+    .levels { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 21px; }
+    .levels a {
+      border: 1px solid var(--line); border-radius: 999px; padding: 9px 12px;
+      color: var(--green); background: var(--surface); font-weight: 720; font-size: 14px; text-decoration: none;
+    }
+    .levels a[aria-current] { background: var(--green); border-color: var(--green); color: white; }
+    .crumbs { display: flex; flex-wrap: wrap; gap: 5px 9px; padding: 0; margin: 0 0 13px; list-style: none; color: var(--mute); font-size: 14px; }
+    .crumbs li + li::before { content: "/"; margin-right: 9px; color: var(--mute); }
+    .view {
+      padding: clamp(16px, 3vw, 28px); border: 1px solid var(--line);
+      border-radius: 22px; background: var(--surface);
+    }
+    .view-description { max-width: 800px; margin-top: 8px; color: var(--mute); line-height: 1.55; }
+    .graph {
+      position: relative; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+      gap: clamp(22px, 4vw, 48px); margin-top: 20px; padding: 15px;
+      border: 1px solid var(--line); border-radius: 16px; background: var(--canvas);
+    }
+    .connections { position: absolute; inset: 0; pointer-events: none; }
+    .column { min-width: 0; display: grid; align-content: center; gap: 10px; z-index: 1; }
+    .node {
+      min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 11px;
+      color: var(--ink); background: var(--surface); overflow-wrap: anywhere;
+    }
+    a.node { text-decoration: none; display: block; border-color: #9bbbac; }
+    a.node:hover { background: #dbece0; border-color: var(--wire); }
+    .node.product { background: var(--mint); }
+    .node.optional { background: var(--warm); }
+    .node p { margin-top: 6px; color: var(--mute); font-size: 13px; line-height: 1.42; }
+    .node .node-type { margin: 0 0 4px; color: var(--green); font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .045em; }
+    .node .next { font-size: 12px; font-weight: 700; color: var(--green); }
+    .under-graph { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 21px; margin-top: 20px; }
+    .under-graph > section { min-width: 0; }
+    .relations { list-style: none; margin: 8px 0 0; padding: 0; }
+    .relations li { border-bottom: 1px solid var(--line); padding-block: 7px; font-size: 13px; }
+    .relations span { display: block; color: var(--mute); margin-top: 2px; line-height: 1.42; }
+    .details p { color: var(--mute); margin-top: 9px; line-height: 1.55; font-size: 14px; }
+    .sources { display: grid; gap: 5px; padding-left: 18px; font-size: 13px; }
+    .sources a { overflow-wrap: anywhere; }
+    .tour { display: flex; flex-wrap: wrap; column-gap: 17px; row-gap: 7px; margin-top: 22px; font-size: 14px; }
+    footer { padding-block: 21px 30px; color: var(--mute); font-size: 13px; }
+    @media(max-width: 760px) {
+      .graph { gap: 13px; grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr)); }
+      .connections { display: none; }
+      .column { align-content: start; }
+      .under-graph { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media(max-width: 470px) {
+      header, main, footer { width: calc(100% - 22px); }
+      .graph { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+      .view { border-radius: 15px; }
+      .levels a { font-size: 13px; }
+    }
+    @media print {
+      body { background: white; }
+      header, main, footer { width: 100%; }
+      .levels, .tour { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kisan Mitra architecture</h1>
+    <p class="intro">Select a system or component to open its next level. Follow the voice, crop retrieval, calendar, and records paths down to the functions that run them.</p>
+    <nav class="levels" aria-label="C4 diagram levels" id="levels"></nav>
+  </header>
+  <main>
+    <nav aria-label="Diagram path"><ol class="crumbs" id="crumbs"></ol></nav>
+    <article class="view" aria-labelledby="view-title">
+      <h2 id="view-title" tabindex="-1"></h2>
+      <p class="view-description" id="view-description"></p>
+      <div class="graph" id="graph" role="group" aria-label="Architecture diagram"></div>
+      <div class="under-graph">
+        <section aria-labelledby="flow-title"><h3 id="flow-title">Relationships</h3><ul class="relations" id="relationships"></ul></section>
+        <section class="details" aria-labelledby="details-title"><h3 id="details-title">Implementation notes</h3>
+          <div id="details"></div><ul class="sources" aria-label="Code and references" id="sources"></ul></section>
+      </div>
+    </article>
+    <nav class="tour" aria-label="Jump to a study path">
+      <a href="#voice-code">Voice flow</a>
+      <a href="#retrieval-code">Retrieval and optional AI</a>
+      <a href="#calendar-code">Farm calendar</a>
+      <a href="#records-code">Money &amp; Records</a>
+    </nav>
+  </main>
+  <footer>C4 views describe the finale source. The public submission branch and hosted prototype can serve an earlier release. <a href="https://c4model.com/diagrams">C4 model diagram guide</a></footer>
+  <noscript>This document uses browser scripting to change between diagrams. The repository's architecture.md provides a text reference.</noscript>
+  <script>
+    "use strict";
+    const node = (id, name, type, detail, to = "", tone = "") => ({id, name, type, detail, to, tone});
+    const source = (name, href) => ({name, href});
+    const views = {
+      context: {
+        level: 1, title: "System context", description: "A farmer uses one voice-first system through a web app or the Android wrapper. External services are conditional.",
+        columns: [
+          [node("farmer", "Farmer", "Person", "Describes crop symptoms, shares a photo or video, plans farm work, and confirms money entries.", "containers", "product")],
+          [node("system", "Kisan Mitra", "Software system", "Multilingual farming assistant with per-browser profile, conversation memory, calendar, and ledger.", "containers", "product")],
+          [
+            node("speech", "Speech services", "External and device services", "Browser or Android speech, device voices, optional Wispr Flow transcription and optional Sarvam synthesis.", "external", "optional"),
+            node("farmdata", "Agriculture data services", "External services", "Open-Meteo for forecasts and AGMARKNET for attributed market records.", "external", "optional"),
+            node("model", "Crop AI providers", "Optional external or local system", "OpenRouter with Ollama fallback, or direct Gemini, OpenAI, or Ollama.", "external", "optional")
+          ]
+        ],
+        edges: [
+          ["farmer", "system", "Speech, text fallback, optional crop media, and spoken replies."],
+          ["system", "speech", "Uses the chosen speech recognizer and available reply voice."],
+          ["system", "farmdata", "Requests dated data when the feature and its service are available."],
+          ["system", "model", "Can send constrained crop evidence if an AI provider is configured."]
+        ],
+        notes: [
+          "The no-key app can answer farm questions, store state, run the planner and ledger, and process crop media. The optional Docker speech build adds entirely server-local Whisper recognition.",
+          "The working voice interface covers Telugu, Hindi, and English. The registry includes the other scheduled languages with availability messaging."
+        ],
+        sources: [source("App setup and capabilities", "../README.md"), source("Language registry", "../web/languages.json")]
+      },
+      containers: {
+        level: 2, parent: "context", title: "Kisan Mitra containers",
+        description: "The development deployment runs two Docker services. The compiled client runs in the browser or Android WebView. SQLite lives in the API's mounted volume.",
+        columns: [
+          [
+            node("pwa", "Web and PWA client", "React, TypeScript, JavaScript", "Voice controls, translated UI, media picker and capture, and an offline-capable public shell.", "client", "product"),
+            node("apk", "Android wrapper", "Java and WebView", "Loads the same web client over trusted HTTPS and bridges device permissions and recognition.", "android")
+          ],
+          [
+            node("http", "Web delivery", "Nginx · port 3000", "Serves the Vite build and forwards same-origin API requests to FastAPI.", "delivery"),
+            node("api", "Farm API", "Python / FastAPI · port 8000", "Routes voice, media, advice, profile, planner, and recorded transactions.", "backend", "product")
+          ],
+          [node("db", "Farm SQLite database", "SQLite on /data", "Browser-scoped conversations, reduced media previews, profiles, plan settings, and ledger entries.", "persistence", "product")]
+        ],
+        edges: [
+          ["apk", "pwa", "WebView renders the hosted or configured HTTPS web client."],
+          ["pwa", "http", "Downloads public assets and submits JSON, audio or binary media on the same origin."],
+          ["http", "api", "Proxies /api, language metadata, and API documentation."],
+          ["api", "db", "Reads and writes scoped rows inside transactions."]
+        ],
+        notes: [
+          "The local speech override replaces the API image with a build that includes the Whisper and language ID models.",
+          "The optional Render image serves the built UI and API in one service. Free-tier filesystem persistence differs from the Compose named volume."
+        ],
+        sources: [source("Docker Compose", "../docker-compose.yml"), source("Local speech override", "../compose.speech.yml"), source("Render image", "../docker/render.Dockerfile")]
+      },
+      external: {
+        level: 2, parent: "context", title: "External dependency boundaries",
+        description: "Each dependency supports a bounded operation. The core tools work without purchasing a provider API key.",
+        columns: [
+          [node("app", "Kisan Mitra client and API", "Software system", "Chooses available voice routes, manages session state, and runs deterministic farm logic.", "containers", "product")],
+          [
+            node("voice", "Voice adapters", "Device, local and hosted speech", "Input can use device speech, Whisper or approved Wispr. Replies can use Sarvam, a device voice or eSpeak NG.", "external-components"),
+            node("weather", "Data adapters", "Open-Meteo and AGMARKNET", "Forecast calls need a connection. Market records need a configured key and matching entry.", "external-components"),
+            node("ai", "Crop model adapters", "OpenRouter, Ollama, Gemini, OpenAI", "A bounded model request can enrich supported crop cases. Demo mode uses local rules.", "external-components", "optional")
+          ]
+        ],
+        edges: [["app","voice","Audio or transcript according to the chosen provider."],["app","weather","Location or crop query, followed by dated data or a fallback."],["app","ai","Validated optional crop assessment."]],
+        notes: ["Wispr transcription and Sarvam playback use separate opt-in settings and server keys. Android recognizer availability varies by device."],
+        sources: [source("Speech provider code", "../web/speech.js"), source("Sarvam synthesis", "../app/sarvam.py"), source("Service adapters", "../app/services.py")]
+      },
+      client: {
+        level: 3, parent: "containers", title: "Client components",
+        description: "React hosts the mobile shell and weather display. The shared web controller handles screens, localization, conversations, and hands-free turn-taking.",
+        columns: [
+          [node("shell", "React shell and install UI", "Component", "Mounts the app, handles installation and weather, and registers the service worker.", "delivery-code")],
+          [
+            node("session", "Voice session controller", "Component", "Tracks when to listen, process, speak, resume, or stop.", "voice-code", "product"),
+            node("views", "Farm tools and localized UI", "Component", "Profile, Crop Doctor, the month view, and the ledger draft review.", "client-tools-code", "product"),
+            node("capture", "Camera and attachment controls", "Component", "Live camera preview, capture, file selection, and bounded image or video uploads.", "media-code")
+          ],
+          [node("facade", "Same-origin API client", "Component", "Sends turns and tool data to API routes. Restores saved state from the browser scope.", "conversation-code")]
+        ],
+        edges: [["shell","session","Mounts the shared controller."],["shell","views","Renders tools in the active language."],["session","facade","Submits a recognized turn and receives a reply."],["views","facade","Requests data or confirms an entry."],["capture","facade","Uploads real media bytes."]],
+        notes: ["The same web modules run in browser and APK. Browser or device voice may use the platform service. Hands-free listening begins on a gesture and resumes after playback ends."],
+        sources: [source("React shell", "../frontend/src/main.tsx"), source("Web controller", "../web/main.js"), source("Camera controller", "../web/camera.js")]
+      },
+      android: {
+        level: 3, parent: "containers", title: "Android wrapper components",
+        description: "The Java activity loads the web application and supports permission-mediated device capabilities. The web application owns the product logic.",
+        columns: [
+          [node("activity","MainActivity","Component","Manages WebView, the configured server, and the allowed origin.","android-code","product")],
+          [node("bridge","Origin-checked message port","Component","Requests device recognition and returns transcript candidates to the web client.","voice-code"),
+           node("camera","Android capture and file chooser","Component","Supplies a camera capture or selected files through device permission flows.","android-code")],
+          [node("cookie","WebView session","Component","Uses device-local browser cookie storage and the same scoped backend API.","store-code")]
+        ],
+        edges: [["activity","bridge","Binds the speech message channel to the configured origin."],["activity","camera","Handles Android permissions and native picker results."],["activity","cookie","Loads the shared web app."],["bridge","cookie","Web controller receives recognition results."]],
+        notes: ["The downloadable build is demo-signed. A trusted HTTPS target is required for the WebView's server setting. Installed voices, microphone services, and physical camera behavior vary by device."],
+        sources: [source("Android activity", "../android/src/in/kisanmitra/app/MainActivity.java"), source("Manifest", "../android/AndroidManifest.xml")]
+      },
+      delivery: {
+        level: 3, parent: "containers", title: "Web delivery components",
+        description: "The two-container Docker profile packages static UI delivery separately from the API.",
+        columns: [
+          [node("bundle","Vite / React build","Component","Compiles the shared UI and bundles local fonts and theme assets.","delivery-code","product")],
+          [node("host","Nginx static host and API proxy","Component","Serves port 3000 and forwards same-origin API calls.","delivery-code"),
+           node("worker","Service worker shell cache","Component","Caches public assets. Session data and API responses are loaded from the running server.","delivery-code")],
+          [node("backend","FastAPI service boundary","Component","Handles health checks, request validation, and all app data.","conversation-code")]
+        ],
+        edges: [["bundle","host","Copies the compiled build into the static site."],["bundle","worker","Build generates a versioned asset manifest."],["host","backend","Proxies validated request paths."]],
+        notes: ["The service worker makes the UI shell available on a subsequent offline load. The Compose API and mounted database are required for farm records, history, and keyless guidance."],
+        sources: [source("Nginx proxy", "../docker/nginx.conf"), source("Frontend Dockerfile", "../docker/frontend.Dockerfile"), source("Service worker", "../frontend/src/sw.template.js")]
+      },
+      backend: {
+        level: 3, parent: "containers", title: "FastAPI components",
+        description: "The API owns input limits, localization, data scope, farm rules, model orchestration, and persistence.",
+        columns: [
+          [node("route","HTTP routes and browser scope","Component","Bounded requests, safe language codes, and an HTTP-only browser cookie.","conversation-code","product")],
+          [
+            node("speech","Speech and media processing","Component","Recognition, Sarvam or eSpeak synthesis, and FFmpeg media processing.","speech-backend-code"),
+            node("crop","Crop advisor and retrieval","Component","Recognizes crop and symptoms, asks follow-ups, and retrieves the local reference for optional model assistance.","retrieval-code","product"),
+            node("farm","Farm Profile and planner","Component","Collects farm context and resolves crops, district rules, and water constraints into a calendar.","calendar-code","product"),
+            node("ledger","Record interpreter and ledger","Component","Drafts a transaction, validates confirmation, and calculates totals from stored paise.","records-code","product")
+          ],
+          [
+            node("store","Transactional store","Component","Persists chats, media previews, profiles, plan settings and confirmed entries.","store-code"),
+            node("lookup","Data services and integrations","Component","Returns attributed weather, verified or sampled prices, and sourced scheme references.","external-code","optional")
+          ]
+        ],
+        edges: [["route","speech","Receives recorded audio and optional image or video."],["route","crop","Passes a validated turn with prior context."],["route","farm","Reads confirmed profile and planning preferences."],["route","ledger","Interprets drafts or saves a confirmed transaction."],["speech","crop","Passes bounded visual observations or reduced frames."],["crop","store","Stores guidance, evidence and conversation context."],["farm","store","Writes confirmed profile and plan updates."],["ledger","store","Writes confirmed records and computes grouped totals."],["crop","lookup","Routes weather, market and scheme lookups separately from model reasoning."]],
+        notes: ["AI assistance is crop-only and optional. Weather, scheme, market, planning and ledger paths keep explicit domain logic."],
+        sources: [source("FastAPI service", "../app/server.py"), source("Advisor", "../app/advisor.py"), source("Store", "../app/store.py")]
+      },
+      persistence: {
+        level: 3, parent: "containers", title: "Persistence components",
+        description: "The SQLite file contains distinct tables for four features. The API enforces browser scope on access.",
+        columns: [
+          [node("s","SQLAlchemy Store","Component","Uses SQLite transactions, a WAL journal, and foreign keys.","store-code","product")],
+          [
+            node("chats","Conversations and media","Tables","Context, messages, revision, and reduced JPEG preview with derived evidence.","conversation-code"),
+            node("profiles","Farm profiles and plans","Tables","Confirmed profile details, settings, and profile revision.","calendar-code"),
+            node("records","Confirmed farm records","Table","Recorded date, kind, owner, entry ID, crop, field, and integer paise.","records-code")
+          ]
+        ],
+        edges: [["s","chats","Optimistic version check and optional turn idempotency."],["s","profiles","Compare-and-set profile updates and plan settings merge."],["s","records","Primary key on owner and ID prevents duplicate retry writes."]],
+        notes: ["Original uploads and raw recordings are discarded after processing. The browser cookie is a scope identifier, so data follows that browser or WebView. A full account and device-sync layer is a future feature."],
+        sources: [source("Schema and transactional writes", "../app/store.py")]
+      },
+      "external-components": {
+        level: 3, parent: "external", title: "Provider components",
+        description: "The interface abstracts providers, while each adapter has explicit inputs and an explicit fallback.",
+        columns: [
+          [node("router","Speech and farm controllers","Components","Choose an available provider or the default local path.","voice-code","product")],
+          [node("stt","Speech adaptation","Component","Browser/Android bridge, FFmpeg, Whisper, or optional authenticated Wispr REST.","speech-backend-code"),
+           node("data","Forecast and market adaptation","Component","Open-Meteo lookup, keyed AGMARKNET, sample rates and scheme sources.","external-code"),
+           node("model","Optional crop generation","Component","A configured model receives a retrieved crop reference and bounded observations. OpenRouter can fall back to Ollama.","retrieval-code","optional")]
+        ],
+        edges: [["router","stt","Audio normalization, recognition, and synthesis based on capabilities."],["router","data","Prompt for location or crop before an external lookup."],["router","model","Send only eligible crop cases to the configured adapter."]],
+        notes: ["No external service is necessary for the planner and ledger. Live vendor availability and headset or device behavior require separate testing."],
+        sources: [source("Wispr REST adapter", "../app/wispr.py"), source("Optional AI adapters", "../app/intelligence.py")]
+      }
+    };
+
+    function codeView(id, parent, title, description, steps, notes, sources) {
+      const names = steps.map((step, index) => node("step" + index, step[0], step[1], step[2], "", index === 0 ? "product" : ""));
+      const columns = [];
+      for (let i = 0; i < names.length; i += 2) columns.push(names.slice(i, i + 2));
+      views[id] = {level: 4, parent, title, description, columns,
+        edges: steps.slice(0, -1).map((step, index) => [names[index].id, names[index + 1].id, step[3]]), notes, sources};
+    }
+    codeView("voice-code", "client", "Voice turn-taking code",
+      "The selected locale travels across the recording, recognition, response, and speech playback steps.", [
+        ["toggleHandsFree()", "web/main.js", "Starts a user-initiated session attached to the current tool.", "Starts recording an active turn."],
+        ["record() and Speech.listen()", "web/main.js · web/speech.js", "Select local, Android, browser, or configured Wispr based on capabilities and preferences.", "Delivers recognized text and available locale metadata."],
+        ["submit() or farmToolTurn()", "web/main.js", "Routes navigation commands, crop questions, planning requests, or record drafts.", "Returns a structured answer to the active view."],
+        ["sayResponse() and Speech.speak()", "web/main.js · web/speech.js", "Uses configured Sarvam audio, a matching device voice, or an eSpeak MP3.", "Runs the callback when playback completes."],
+        ["record() or pauseVoice()", "web/main.js", "Resumes only for the same active session. Pause, silence, errors, dialogs, and navigation stop it."]
+      ], ["The local recording path uses a MediaRecorder stream and Web Audio pause detection. Browser and Android providers can return alternate language-name candidates. The app waits for playback to finish before listening again."],
+      [source("Voice controller", "../web/main.js"), source("Speech providers and playback", "../web/speech.js"), source("Inspect server speech", "#speech-backend-code")]);
+    codeView("speech-backend-code", "backend", "Transcription and synthesis code",
+      "FastAPI validates incoming audio and selects a server-side speech path only when the capability is available.", [
+        ["transcribe()", "app/server.py", "Accepts bounded audio bytes and language/provider parameters.", "Passes the clip to ServerSpeech."],
+        ["ServerSpeech.transcribe()", "app/media.py", "FFmpeg converts audio to 16 kHz mono WAV and checks for silence.", "Selects local Whisper or approved Wispr REST."],
+        ["transcribe_local() and decode_whisper()", "app/media.py · app/language_id.py", "Optional language detection and whisper.cpp decoding. The language picker can try another enabled locale.", "Returns text, reported language, and provider."],
+        ["synthesize()", "app/server.py · app/sarvam.py", "Bulbul generates a localized MP3 when enabled. The keyless API uses eSpeak NG and FFmpeg."]
+      ], ["Wispr can fall back to local Whisper when installed. Sarvam needs its own server key and receives the current reply text. Device and eSpeak playback remain available for the keyless flow."],
+      [source("Speech route", "../app/server.py"), source("Media and speech", "../app/media.py"), source("Wispr adapter", "../app/wispr.py"), source("Sarvam adapter", "../app/sarvam.py")]);
+    codeView("retrieval-code", "backend", "Crop retrieval and optional AI code",
+      "Retrieval uses a structured crop lookup. The optional model receives the retrieved reference alongside the current evidence.", [
+        ["save_turn() and generate_advice()", "app/server.py", "Load the prior conversation and selected language. Pass any attachment observations to the advisor.", "Calls deterministic case logic."],
+        ["advisor.advise() and annotate()", "app/advisor.py · app/assessment.py", "Extract the crop and symptoms, ask a follow-up if data is missing, and return cautious local guidance with a relevant reference.", "Eligible crop guidance can be enriched when a provider is enabled."],
+        ["knowledge.CROPS.get(crop)", "app/knowledge.py · knowledge/crops.json", "Look up the crop's local JSON reference using the recognized crop key.", "Attach the retrieved record to the model request with selected observations."],
+        ["intelligence.complete() and Provider.assess()", "app/intelligence.py", "Provide the crop record, report, selected context, and up to three reduced JPEGs to the configured model.", "Validate the JSON, allowed actions, and uncertainty language."],
+        ["Local guidance or provider-assisted result", "app/intelligence.py · app/store.py", "If OpenRouter fails, try Ollama. When every configured provider fails, save the built-in answer and context."]
+      ], [
+        "Optional generation uses retrieval-augmented generation (RAG). The retrieval index is the crop-key map in the local JSON knowledge base.",
+        "The keyless demo runs deterministic retrieval, rules, and media observations. Optional adapters are exercised by mocks in the audited build. The app limits generated actions and returns provisional, not confirmed, crop observations."
+      ], [source("Advisor", "../app/advisor.py"), source("Reference lookup", "../app/knowledge.py"), source("Optional model validation", "../app/intelligence.py"), source("Crop sources", "../knowledge/crops.json")]);
+    codeView("media-code", "client", "Crop photo and video code",
+      "The camera UI attaches real evidence to a conversation so the observation and the farmer's answers stay together.", [
+        ["PhotoCamera and upload()", "web/camera.js · web/main.js", "Captures a frame or uses a photo/video file. Offers a file fallback if camera permission fails.", "Posts the clip or image with its kind and turn ID."],
+        ["bounded_body() and inspect()", "app/server.py · app/media.py", "Validate the media type, byte limits, and video length. Decode images with Pillow or up to three frames with FFmpeg.", "Return a preview, colour measures and optional reduced frames."],
+        ["save_turn() and Store.save()", "app/server.py · app/store.py", "Commit the evidence summary and preview alongside the conversation. Discard original files after processing."]
+      ], ["Local colour and text observations guide a follow-up or safe check. They cannot establish the pathogen or severity on their own."],
+      [source("Camera code", "../web/camera.js"), source("Bounded media route", "../app/server.py"), source("Decoder and inspection", "../app/media.py")]);
+    codeView("calendar-code", "backend", "Farm Profile and calendar code",
+      "A rolling calendar connects the named district and water source with stored crops and cited crop windows.", [
+        ["parse_answer() and save_profile()", "app/farm_profile.py · app/store.py", "Prepare spoken profile answers, read the completed profile back to the farmer, and save confirmed planting blocks, boundaries and acreage.", "The planning route can use those confirmed planting blocks."],
+        ["plan_turn() and plan_settings()", "app/farm_plan.py · app/store.py", "Resolve the district, selected crops, and water from successive spoken answers and saved settings.", "Use the district and crops to choose relevant source entries."],
+        ["calendar() and crop_tasks()", "app/farm_plan.py · knowledge/crop_calendar.json", "Create the next 12 months, derive sowing, scouting, harvest and market preparation tasks, and withhold assured-irrigation windows when needed.", "Return the month grid, scope and source links to the client."],
+        ["planPanel() and planReply()", "web/farm-tools.js", "Present a selectable month view and a localized spoken summary."]
+      ], ["The pilot covers selected crops in Guntur, Krishna and Warangal. The calendar is month-level guidance from references and does not predict weather, yields, or a selling price."],
+      [source("Farm Profile parser", "../app/farm_profile.py"), source("Calendar computation", "../app/farm_plan.py"), source("District calendar references", "../knowledge/crop_calendar.json")]);
+    codeView("records-code", "backend", "Money & Records code",
+      "A voice transcript becomes an editable draft. SQLite receives a transaction only when the interface confirms it.", [
+        ["farmToolTurn() and interpret_record()", "web/main.js · app/farm_records.py", "Parse wages, expenses or sales and capture amount, crop, saved field and date. Reject conflicting amounts and unsupported currency.", "Return a draft or a scoped summary request."],
+        ["recordReadback() and recordDecision()", "web/farm-tools.js", "Read back the recognized amount, type, date and scope. The farmer can correct or cancel it.", "A spoken or tapped save action sends a stable entry ID."],
+        ["save_farm_record() and Store.add_record()", "app/server.py · app/store.py", "Validate the entry and store exact integer paise. Retry with the same ID and contents does not duplicate it.", "Use scoped stored rows to compute recorded totals."],
+        ["Store.farm_records() and recordsReply()", "app/store.py · web/farm-tools.js", "Group reported sales and costs by crop and field and read back the recorded balance."]
+      ], ["The balance is the difference between entered sales and costs. A season-wide profit assessment requires a complete set of transactions."],
+      [source("Record parsing and validation", "../app/farm_records.py"), source("Ledger transaction SQL", "../app/store.py"), source("Review and spoken totals", "../web/farm-tools.js")]);
+    codeView("conversation-code", "backend", "Conversation and session code",
+      "The API scopes every saved conversation to the browser and keeps the follow-up context across turns.", [
+        ["owner() and middleware", "app/server.py", "Identify the browser using the HTTP-only session cookie and validate request sizes and content.", "Use the same scope to load the active case."],
+        ["get_conversation() and reply_language()", "app/server.py", "Load stored context and choose the reply language using supported transcript signals and the selected fallback.", "Generate the answer for this turn."],
+        ["save_turn() and Store.save()", "app/server.py · app/store.py", "Commit context, messages, optional evidence and preview together. Use the row revision and turn ID to handle retries.", "Return the stored reply and context."],
+        ["showHistory() and openConversation()", "web/main.js", "Reopen the saved case in the same browser scope and replay or continue it."]
+      ], ["The current identity is browser-scoped rather than a farmer login. Android WebView records belong to its own session."],
+      [source("API session scope", "../app/server.py"), source("Conversation persistence", "../app/store.py"), source("Recall and replay", "../web/main.js")]);
+    codeView("store-code", "persistence", "SQLite storage code",
+      "Schema initialization adds the tables without replacing an existing named volume.", [
+        ["Store.__init__() and connect()", "app/store.py", "Open the SQLite file, set WAL and foreign keys, and wrap database work in transactions.", "Execute the feature's scoped query."],
+        ["Store.get(), save(), plan_settings()", "app/store.py", "Manage conversation revisions, media linkage, and planning settings without cross-scope access.", "Use explicit confirmation for farm profile and ledger changes."],
+        ["save_profile() and add_record()", "app/store.py", "Check profile revisions and use the owner/entry ID key so a repeated confirmation remains idempotent."]
+      ], ["The Compose named volume persists when the service is recreated. Hosted free-tier deployment requires a separate persistence plan."],
+      [source("Storage code and schema", "../app/store.py"), source("Named volume configuration", "../docker-compose.yml")]);
+    codeView("android-code", "android", "Android device bridge code",
+      "The APK wraps the web application and bridges Android features while restricting the loaded origin.", [
+        ["MainActivity", "android/.../MainActivity.java", "Select a trusted HTTPS server, create the WebView, and manage allowed navigation.", "Ask the device for microphone or camera access when required."],
+        ["Native speech or file chooser", "android/.../MainActivity.java", "Launch system speech recognition, return candidate transcripts through the origin-checked port, or return a selected attachment.", "The shared web controller interprets the response."],
+        ["AndroidRecognition.run()", "web/speech.js", "Resolve the device results into the same transcript shape used by browser and server providers."]
+      ], ["The debug/demo signing chain is suitable for judging and sideloading. The APK can connect to a newer HTTPS deployment through its Server control."],
+      [source("Java activity", "../android/src/in/kisanmitra/app/MainActivity.java"), source("Reproducible APK builder", "../android/build-apk.sh")]);
+    codeView("delivery-code", "delivery", "Build, proxy and offline shell code",
+      "Delivery and the offline cache handle public assets. Farm data continues through the live same-origin API.", [
+        ["Dockerfile and npm run build", "docker/frontend.Dockerfile · frontend/vite.config.js", "Build React and shared JavaScript, and generate the service worker asset list.", "Copy the output into the Nginx image."],
+        ["nginx.conf", "docker/nginx.conf", "Serve port 3000 and proxy API routes to the backend service.", "The browser can install the manifest and register the service worker."],
+        ["Service worker install and fetch", "frontend/src/sw.template.js", "Precache public assets, serve a cached shell when offline, and leave session API calls to the backend."]
+      ], ["The public frontend can load with no .env file. No key files are needed for demo startup. A fallback device speech service or the optional local recognition image handles voice input."],
+      [source("Frontend Docker build", "../docker/frontend.Dockerfile"), source("Asset pipeline", "../frontend/vite.config.js"), source("PWA service worker", "../frontend/src/sw.template.js")]);
+    codeView("external-code", "external-components", "Weather, market and schemes code",
+      "Fresh provider data is kept separate from deterministic text and sample data.", [
+        ["advisor.advise()", "app/advisor.py", "Routes weather, mandi, or scheme requests and asks for a place or crop when needed.", "Passes the validated context to the service or reference lookup."],
+        ["weather_summary() and market_price()", "app/services.py", "Request Open-Meteo or configured AGMARKNET. A keyless market example is explicitly labeled sample.", "Return an attributed result or an availability message."],
+        ["knowledge.schemes() and find_scheme()", "app/knowledge.py", "Read local government scheme descriptions and present official links."]
+      ], ["Network or API key failure for one external dependency does not stop the calendar, ledger, history, or keyless crop tools."],
+      [source("Agriculture data adapters", "../app/services.py"), source("Government scheme references", "../knowledge/schemes.json"), source("Open-Meteo documentation", "https://open-meteo.com/en/docs")]);
+    codeView("client-tools-code", "client", "Farm tool interaction code",
+      "Users can act through voice and review saved results through one screen per tool.", [
+        ["home() and loadFarmTool()", "web/main.js", "Open a tool, restore stored settings, and switch to the selected language.", "Accept a voice turn or an optional text input."],
+        ["farmToolJob() and farmToolTurn()", "web/main.js", "Run a planner query, interpret a record, or request a scoped total.", "Show a plan, ask for missing information, or read back a record draft."],
+        ["planPanel(), recordsPanel(), saveRecord()", "web/farm-tools.js · web/main.js", "Render the month grid or ledger, and require confirmation before writing an entry."]
+      ], ["The theme loads locally bundled assets and preserves light or dark preference. When hands-free is active, prompts resume recognition after playback."],
+      [source("Farm tool controller", "../web/main.js"), source("Calendar and ledger view code", "../web/farm-tools.js")]);
+
+    const byId = id => document.getElementById(id);
+    const graph = byId("graph");
+    let current = "context";
+    const defaults = ["context", "containers", "backend", "voice-code"];
+    const titles = ["Context", "Containers", "Components", "Code"];
+    const hashes = id => "#" + id;
+    const element = (tag, text, className) => {
+      const el = document.createElement(tag);
+      if (text) el.textContent = text;
+      if (className) el.className = className;
+      return el;
+    };
+    const link = (text, href) => {
+      const anchor = element("a", text);
+      anchor.href = href;
+      return anchor;
+    };
+    function ancestry(id) {
+      const result = [id];
+      while (views[id].parent) {
+        id = views[id].parent;
+        result.unshift(id);
+      }
+      return result;
+    }
+    function draw() {
+      const canvas = graph.querySelector("canvas");
+      if (!canvas || getComputedStyle(canvas).display === "none") return;
+      const area = graph.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(area.width * ratio);
+      canvas.height = Math.round(area.height * ratio);
+      canvas.style.width = area.width + "px";
+      canvas.style.height = area.height + "px";
+      const context = canvas.getContext("2d");
+      context.scale(ratio, ratio);
+      context.strokeStyle = getComputedStyle(graph).getPropertyValue("--wire").trim();
+      context.fillStyle = context.strokeStyle;
+      context.lineWidth = 1.25;
+      for (const [from, to] of views[current].edges) {
+        const a = graph.querySelector('[data-node="' + from + '"]').getBoundingClientRect();
+        const b = graph.querySelector('[data-node="' + to + '"]').getBoundingClientRect();
+        const y1 = a.top + a.height / 2 - area.top, y2 = b.top + b.height / 2 - area.top;
+        const same = Math.abs(a.left - b.left) < 4, forward = b.left >= a.left;
+        const x1 = (forward ? a.right : a.left) - area.left;
+        const x2 = (same ? b.right : forward ? b.left : b.right) - area.left;
+        const bend = same ? x1 + 8 : (x1 + x2) / 2;
+        const dir = forward && !same ? 1 : -1;
+        context.beginPath();
+        context.moveTo(x1, y1); context.lineTo(bend, y1); context.lineTo(bend, y2); context.lineTo(x2, y2);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(x2, y2); context.lineTo(x2 - 5 * dir, y2 - 3); context.lineTo(x2 - 5 * dir, y2 + 3);
+        context.closePath(); context.fill();
+      }
+    }
+    function render(focus = false) {
+      const next = window.location.hash.slice(1);
+      current = Object.hasOwn(views, next) ? next : "context";
+      const view = views[current], path = ancestry(current), names = new Map(view.columns.flat().map(item => [item.id, item.name]));
+      byId("view-title").textContent = "C" + view.level + " · " + view.title;
+      byId("view-description").textContent = view.description;
+      byId("levels").replaceChildren(...titles.map((title, index) => {
+        const anchor = link("C" + (index + 1) + " " + title, hashes(path[index] || defaults[index]));
+        if (index + 1 === view.level) anchor.setAttribute("aria-current", "page");
+        return anchor;
+      }));
+      byId("crumbs").replaceChildren(...path.map(id => {
+        const item = element("li");
+        const label = "C" + views[id].level + " " + views[id].title;
+        if (id === current) {
+          item.textContent = label;
+          item.setAttribute("aria-current", "page");
+        } else item.append(link(label, hashes(id)));
+        return item;
+      }));
+      graph.style.setProperty("--columns", view.columns.length);
+      const canvas = element("canvas", "", "connections");
+      canvas.setAttribute("aria-hidden", "true");
+      graph.replaceChildren(canvas, ...view.columns.map(items => {
+        const column = element("div", "", "column");
+        for (const item of items) {
+          const card = item.to ? link("", hashes(item.to)) : element("div");
+          card.className = "node " + item.tone;
+          card.dataset.node = item.id;
+          card.append(element("p", item.type, "node-type"), element("h4", item.name), element("p", item.detail));
+          if (item.to) card.append(element("p", "Open C" + views[item.to].level + " ›", "next"));
+          column.append(card);
+        }
+        return column;
+      }));
+      byId("relationships").replaceChildren(...view.edges.map(([from, to, description]) => {
+        const item = element("li");
+        item.append(element("strong", names.get(from) + " → " + names.get(to)), element("span", description));
+        return item;
+      }));
+      byId("details").replaceChildren(...view.notes.map(note => element("p", note)));
+      byId("sources").replaceChildren(...view.sources.map(item => {
+        const listItem = element("li");
+        listItem.append(link(item.name, item.href));
+        return listItem;
+      }));
+      if (focus) byId("view-title").focus();
+      requestAnimationFrame(draw);
+    }
+    window.addEventListener("hashchange", () => render(true));
+    window.addEventListener("resize", draw);
+    render();
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 from PIL import Image
@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from app.advisor import advise
 from app.language_id import SpokenLanguageDetector
-from app.media import MediaError, inspect
-from app.server import create_app
+from app.media import MediaError, ServerSpeech, inspect
+from app.server import LANGUAGES, create_app
 from app.store import Store
 
 CASES = (
@@ -79,6 +79,7 @@ class AdvisorTests(unittest.TestCase):
     def test_telugu_spoken_english_leaf_spots_reaches_duration_followup(self):
         for report in ("వరి ఆకులపై బ్రౌన్ స్పాట్స్ ఉన్నాయి.",
                        "మా పలం యొక్క వరి మొక్క ఆకులకు బ్రోన్ స్పర్ట్ ఉనైత",
+                       "मापलం యొక్క వరి మొక్క ఆకులకు బ్రోంస్ పోట్స్ ఉన్నై",
                        "వరి మొక్క ఆకులకు బ్ర్రోంస్పర్స్ ఉన్నై"):
             with self.subTest(report=report):
                 followup, state = advise({}, report, "te")
@@ -153,6 +154,26 @@ class LanguageDetectorTests(unittest.TestCase):
                 with self.subTest(probabilities=probabilities):
                     session.return_value.run.return_value = [np.log([probabilities])]
                     self.assertEqual(detector.detect([200] * 16_000), expected)
+
+    def test_short_language_choice_retries_the_same_recording_when_detection_is_wrong(self):
+        with patch.dict("os.environ", {"FARM_LANGUAGE_DATA": ""}):
+            speech = ServerSpeech(LANGUAGES)
+        speech.detector = Mock()
+        speech.detector.detect.return_value = "kn"
+        wav_path, samples = Path("speech.wav"), [200] * 8_000
+        with patch.object(speech, "decode_whisper", side_effect=(
+            {"text": "The logo.", "language": "en"},
+            {"text": "تեղగులో మాటలా డాలి", "language": "te"},
+        )) as decode:
+            normal = speech.transcribe_local(wav_path, samples, "auto", "en")
+            self.assertEqual(normal, {"text": "", "language": "kn", "provider": "local"})
+            decode.assert_not_called()
+            choice = speech.transcribe_language_choice(wav_path, samples, "en")
+            self.assertEqual(choice["text"], "تեղగులో మాటలా డాలి")
+            self.assertEqual(decode.call_args_list, [
+                call(wav_path, samples, "en", language_choice=True),
+                call(wav_path, samples, "te", language_choice=True),
+            ])
 
 
 class ApiTests(unittest.TestCase):
@@ -273,6 +294,15 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_market_tile_uses_crop_and_location_in_the_same_turn(monkeypatch, tmp_path):
+    monkeypatch.delenv("MARKET_API_KEY", raising=False)
+    with TestClient(create_app(Store(tmp_path))) as client:
+        response = client.post("/api/chat", json={"language": "en", "text": "Rice in Guntur", "topic": "market"})
+    result = response.json()
+    assert result["context"]["location"] == "guntur"
+    assert "demonstration data" in result["messages"][-1]["text"]
 
 
 def test_api_contract_and_demo_reference_pack(tmp_path):

@@ -5,8 +5,9 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 
 const backend = process.env.KISAN_DEV_API || "http://localhost:8000";
-const publicAssets = ["/", "/manifest.webmanifest", "/assets/logo.svg", "/assets/farm.webp",
-  "/assets/icon-192.png", "/assets/icon-512.png"];
+const publicAssets = ["/", "/manifest.webmanifest", "/assets/logo.svg",
+  "/assets/icon-192.png", "/assets/icon-512.png", "/assets/farm-card-illustrations.webp",
+  "/assets/farm-nearby.webp", "/assets/afacadflux.woff2", "/assets/instrumentsans.woff2"];
 
 function offlineShell() {
   return {

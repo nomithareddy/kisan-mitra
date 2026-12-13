@@ -1,3 +1,5 @@
+import languageConfig from "./languages.json";
+
 export const copy = {
   en: {
     assessment: "Assessment details", possibleCauses: "Possible causes", prevention: "Prevention",
@@ -8,6 +10,8 @@ export const copy = {
     heroBody: "Talk about your crop, show what you see, and get practical farming guidance in your language.",
     voiceLabel: "VOICE ASSISTANT", ready: "How can I help you today?", micCaption: "Tap to speak",
     listening: "Listening…", tapDone: "Tap again when you’re done", transcribing: "Understanding your words…",
+    handsFree: "Hands-free", pauseVoice: "Pause voice",
+    lightTheme: "Switch to light theme", darkTheme: "Switch to dark theme", hearGuidance: "Hear guidance",
     thinking: "Checking your question…", uploading: "Looking at your crop…", speaking: "Speaking…",
     cropPhoto: "Show your crop", type: "Use text", topics: "What can I ask?",
     topicNote: "Choose a topic or ask in your own words.",
@@ -20,7 +24,7 @@ export const copy = {
     greeting: "Namaste. I’m Kisan Mitra. Tell me which crop you are growing and what you need help with.",
     languageTitle: "Choose your language", languageHint: "Say English, Hindi or Telugu, or tap a language below.",
     moreLanguages: "Other Indian languages", unavailableLang: "Voice for this language is unavailable. Choose Telugu, Hindi or English.",
-    chooseVoice: "Say a language", unsupported: "I didn’t hear a supported language. Say English, Hindi or Telugu.",
+    chooseVoice: "Say a language", unsupported: "I missed the language. Try saying ‘I want Telugu,’ or tap your language.",
     newChat: "New conversation", repeat: "Repeat answer", stop: "Stop speaking", back: "Go back",
     another: "Ask another question", transcript: "Conversation", you: "You", assistant: "Kisan Mitra",
     attachTitle: "Show your crop", attachHint: "Show an affected leaf close up, or record a short clip in good light.",
@@ -68,7 +72,9 @@ export const copy = {
     greeting: "నమస్కారం. నేను కిసాన్ మిత్ర. మీరు ఏ పంట పండిస్తున్నారు? మీకు ఏ సహాయం కావాలో చెప్పండి.",
     languageTitle: "మీ భాషను ఎంచుకోండి", languageHint: "తెలుగు, హిందీ లేదా ఇంగ్లీష్ అని చెప్పండి లేదా కింద ఎంచుకోండి.",
     moreLanguages: "ఇతర భారతీయ భాషలు", unavailableLang: "ఈ భాషలో మాటల సదుపాయం అందుబాటులో లేదు. తెలుగు, హిందీ లేదా ఇంగ్లీష్ ఎంచుకోండి.",
-    chooseVoice: "భాష పేరు చెప్పండి", unsupported: "అందుబాటులో ఉన్న భాష వినబడలేదు. తెలుగు, హిందీ లేదా ఇంగ్లీష్ అని చెప్పండి.",
+    chooseVoice: "భాష పేరు చెప్పండి", unsupported: "భాష పేరు అర్థం కాలేదు. ‘నాకు తెలుగు కావాలి’ అని చెప్పండి లేదా మీ భాషపై నొక్కండి.",
+    handsFree: "హ్యాండ్స్-ఫ్రీ", pauseVoice: "వాయిస్ ఆపండి",
+    lightTheme: "లైట్ థీమ్‌కు మారండి", darkTheme: "డార్క్ థీమ్‌కు మారండి", hearGuidance: "సలహా వినండి",
     newChat: "కొత్త సంభాషణ", repeat: "జవాబు మళ్లీ చెప్పండి", stop: "మాట్లాడటం ఆపు", back: "వెనక్కి వెళ్ళు",
     another: "మరో ప్రశ్న అడుగు", transcript: "సంభాషణ", you: "మీరు", assistant: "కిసాన్ మిత్ర",
     attachTitle: "మీ పంటను చూపించండి", attachHint: "సమస్య ఉన్న ఆకును దగ్గరగా చూపించండి లేదా మంచి వెలుతురులో చిన్న వీడియో తీయండి.",
@@ -116,7 +122,9 @@ export const copy = {
     greeting: "नमस्ते। मैं किसान मित्र हूँ। बताइए आप कौन सी फसल उगा रहे हैं और किस बारे में मदद चाहिए।",
     languageTitle: "अपनी भाषा चुनें", languageHint: "हिन्दी, तेलुगु या अंग्रेज़ी बोलें या नीचे भाषा चुनें।",
     moreLanguages: "अन्य भारतीय भाषाएँ", unavailableLang: "इस भाषा में आवाज़ की सुविधा उपलब्ध नहीं है। हिन्दी, तेलुगु या अंग्रेज़ी चुनें।",
-    chooseVoice: "भाषा का नाम बोलें", unsupported: "भाषा समझ नहीं आई। हिन्दी, तेलुगु या अंग्रेज़ी बोलें।",
+    chooseVoice: "भाषा का नाम बोलें", unsupported: "भाषा समझ नहीं आई। ‘मुझे हिन्दी चाहिए’ बोलें या अपनी भाषा चुनें।",
+    handsFree: "हैंड्स-फ़्री", pauseVoice: "आवाज़ रोकें",
+    lightTheme: "लाइट थीम चुनें", darkTheme: "डार्क थीम चुनें", hearGuidance: "सलाह सुनें",
     newChat: "नई बातचीत", repeat: "जवाब फिर सुनाएँ", stop: "बोलना बंद करो", back: "वापस जाओ",
     another: "दूसरा सवाल पूछें", transcript: "बातचीत", you: "आप", assistant: "किसान मित्र",
     attachTitle: "अपनी फसल दिखाएँ", attachHint: "प्रभावित पत्ती पास से दिखाएँ या अच्छी रोशनी में छोटा वीडियो लें।",
@@ -148,24 +156,32 @@ const commandPhrases = {
   newChat: ["start a new conversation", "new conversation", "new chat", "కొత్త సంభాషణ", "కొత్త చాట్", "नई बातचीत", "नयी बातचीत", "nayi baatcheet"],
   language: ["language", "భాష", "भाषा", "change language", "switch language", "భాష మార్చు", "భాష మార్చండి", "भाषा बदलो", "भाषा बदलें", "bhasha badlo"],
   repeat: ["repeat the answer", "repeat answer", "repeat", "say that again", "మళ్లీ చెప్పు", "మళ్ళీ చెప్పు", "జవాబు మళ్లీ చెప్పండి", "जवाब फिर सुनाएँ", "फिर से बताओ", "दोहराओ", "दोबारा बोलो", "dobara bolo"],
-  stop: ["stop speaking", "be quiet", "మాట్లాడటం ఆపు", "మాట్లాడడం ఆపు", "बोलना बंद करो", "चुप हो जाओ"],
+  stop: ["stop speaking", "pause voice", "stop listening", "be quiet", "వాయిస్ ఆపండి", "మాట్లాడటం ఆపు", "మాట్లాడడం ఆపు", "आवाज़ रोकें", "बोलना बंद करो", "चुप हो जाओ"],
   back: ["go back", "back", "వెనక్కి వెళ్ళు", "వెనక్కి వెళ్ళండి", "वापस जाओ", "वापस चलो"],
   camera: ["show your crop", "పంటను చూపించండి", "फसल दिखाएँ", "open camera", "take a photo", "కెమెరా తెరువు", "కెమెరా తెరవండి", "फोटो लो", "कैमरा खोलो", "कैमरा खोलें"],
   history: ["conversations", "సంభాషణలు", "बातचीत", "show previous conversations", "show history", "previous conversations", "పాత సంభాషణలు", "మునుపటి సంభాషణలు", "पिछली बातचीत", "पुरानी बातचीत दिखाओ"],
   another: ["ask another question", "another question", "మరో ప్రశ్న", "ఇంకో ప్రశ్న", "दूसरा सवाल", "एक और सवाल"],
 };
 const normalize = text => text.normalize("NFC").toLowerCase().replace(/[.?!।,;:]+/g, " ").replace(/\s+/g, " ").trim();
-const languageWords = {
-  en: /english|ఇంగ్లీష్|ఆంగ్లం|अंग्रेज़ी|अंग्रेजी|इंग्लिश/,
-  te: /telugu|telegu|తెలుగు|तेलुगु|तेलुगू/,
-  hi: /hindi|hinglish|హిందీ|हिंदी|हिन्दी/,
-};
-export function spokenLanguage(text) {
-  const normalized = normalize(text);
-  return Object.entries(languageWords).find(([, pattern]) => pattern.test(normalized))?.[0];
+export function voiceCommandPhrase(text) {
+  const clean = part => normalize(part).replace(/^[\p{M}\s]+/u, "");
+  const sentences = text.split(/[.?!।]+/).map(clean).filter(Boolean);
+  return sentences.every(part => part === sentences[0]) ? (sentences[0] || "") : clean(text);
+}
+const languageChoices = languageConfig.filter(entry => entry[4]);
+function mentionedLanguages(text) {
+  const words = ` ${text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}]+/gu, " ").trim()} `;
+  return languageChoices.filter(entry => entry[5].some(name => words.includes(` ${name} `))).map(([code]) => code);
+}
+
+export function spokenLanguage(text, alternatives = []) {
+  const primary = mentionedLanguages(text);
+  if (primary.length) return primary.length === 1 ? primary[0] : undefined;
+  const choices = [...new Set(alternatives.flatMap(mentionedLanguages))];
+  if (choices.length === 1) return choices[0];
 }
 export function command(text) {
-  const phrase = normalize(text).replace(/^please /, "").replace(/ please$/, "");
+  const phrase = voiceCommandPhrase(text).replace(/^please /, "").replace(/ please$/, "");
   if (/^(switch to|change to|change language to|speak in|talk in) /.test(phrase) && spokenLanguage(phrase)) {
     return "language";
   }

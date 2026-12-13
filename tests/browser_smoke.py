@@ -50,20 +50,18 @@ def run(directory):
             fixtures = [base64.b64encode((directory / f"{language}-{i}.wav").read_bytes()).decode()
                         for i in range(2)]
             page.add_init_script("window.testSpeech = " + json.dumps(fixtures) + ";\n" + MIC_FIXTURES)
+            page.add_init_script(f"localStorage.setItem('km-language', {json.dumps(language)});")
             page.goto(BASE)
-            page.locator('.topbar [data-action="language"]').click()
-            page.locator(f'[data-code="{language}"]').click()
+            page.locator('[data-view="doctor"]').click()
             expect(page.locator("html")).to_have_attribute("lang", language)
-            expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             microphone = page.locator('[data-action="mic"]:visible')
             for n in (1, 2):
-                microphone.click()
-                expect(microphone).to_have_attribute("aria-pressed", "true")
-                page.locator(f'html[data-fixture-ended="{n}"]').wait_for(state="attached", timeout=15_000)
                 with page.expect_response(lambda response: "/api/speech/transcribe?" in response.url,
                                           timeout=95_000) as transcription:
                     microphone.click()
+                    expect(microphone).to_have_attribute("aria-pressed", "true")
+                    page.locator(f'html[data-fixture-ended="{n}"]').wait_for(state="attached", timeout=15_000)
                 assert transcription.value.ok and transcription.value.json()["text"]
                 expect(page.locator(".assistant-message")).to_have_count(n, timeout=10_000)
                 expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
@@ -78,7 +76,8 @@ def run(directory):
                 })
                 expect(page.locator(".user-message img")).to_be_visible(timeout=10_000)
                 expect(page.locator(".assistant-message").last).to_contain_text("100 percent")
-            page.locator('.app-tabs button:nth-child(4)').click()
+            page.locator('.topbar [data-action="home"]').click()
+            page.locator('[data-view="history"]').click()
             page.locator(".history-row").first.click()
             expect(page.locator(".assistant-message").nth(1)).to_contain_text(expected)
             assert not errors, errors
@@ -96,6 +95,7 @@ def run_camera():
         context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page = context.new_page()
         page.goto(BASE)
+        page.get_by_role("button", name="Crop Doctor", exact=True).click()
         camera = page.get_by_role("button", name="Show your crop", exact=True).first
         dialog = page.get_by_role("dialog")
 
@@ -125,6 +125,7 @@ def run_camera():
             };
         """)
         page.goto(BASE)
+        page.get_by_role("button", name="Crop Doctor", exact=True).click()
         page.get_by_role("button", name="Show your crop", exact=True).first.click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_role("button", name="Take a photo", exact=True).click()

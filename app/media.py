@@ -9,10 +9,11 @@ import wave
 from array import array
 from pathlib import Path
 from threading import BoundedSemaphore
+from unicodedata import category, normalize
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from . import wispr
+from . import sarvam, wispr
 
 Image.MAX_IMAGE_PIXELS = 24_000_000
 FFMPEG = shutil.which("ffmpeg")
@@ -35,6 +36,7 @@ def capabilities():
     return {
         "transcribe": bool(WHISPER and MODEL.is_file() and FFMPEG),
         "wispr": bool(FFMPEG and wispr.configured_key()),
+        "sarvam": bool(sarvam.configured_key()),
         "synthesize": bool(ESPEAK and FFMPEG),
         "video": bool(FFMPEG and FFPROBE),
     }
@@ -135,7 +137,8 @@ def inspect(data, kind, include_frames=None):
 
 class ServerSpeech:
     def __init__(self, languages):
-        self.languages = frozenset(languages)
+        self.languages = tuple(languages)
+        self.language_names = tuple(name for entry in languages.values() for name in entry[5])
         directory = os.environ.get("FARM_LANGUAGE_DATA")
         self.detector = None
         if directory:
@@ -143,7 +146,7 @@ class ServerSpeech:
 
             self.detector = SpokenLanguageDetector(directory, languages)
 
-    def transcribe(self, data, language, fallback="en", *, provider="local"):
+    def transcribe(self, data, language, fallback="en", *, provider="local", language_choice=False):
         key = wispr.configured_key() if provider == "wispr" else ""
         local_available = capabilities()["transcribe"]
         if provider == "wispr" and not (key and FFMPEG):
@@ -170,6 +173,8 @@ class ServerSpeech:
                     except wispr.WisprError:
                         if not local_available:
                             raise MediaError("wisprUnavailable") from None
+                if language_choice:
+                    return self.transcribe_language_choice(wav_path, samples, fallback)
                 return self.transcribe_local(wav_path, samples, language, fallback)
         finally:
             HEAVY_JOBS.release()
@@ -182,18 +187,45 @@ class ServerSpeech:
                 language = fallback
             if language not in self.languages:
                 return {"text": "", "language": language, "provider": "local"}
+        return self.decode_whisper(wav_path, samples, language)
+
+    def transcribe_language_choice(self, wav_path, samples, fallback):
+        # A single name may be too short to identify the spoken language. Check
+        # the same recording under the supported locales until a name is present.
+        detected = self.detector.detect(samples) if self.detector else None
+        first = {"text": "", "language": None, "provider": "local"}
+        for locale in dict.fromkeys((detected, fallback, *self.languages)):
+            if locale not in self.languages:
+                continue
+            result = self.decode_whisper(wav_path, samples, locale, language_choice=True)
+            if not first["text"]:
+                first = result
+            clean = "".join(char if category(char)[0] in "LM" else " "
+                            for char in normalize("NFC", result["text"]).lower())
+            phrase = f" {' '.join(clean.split())} "
+            if any(f" {name} " in phrase for name in self.language_names):
+                return result
+        return first
+
+    def decode_whisper(self, wav_path, samples, language, *, language_choice=False):
         # Whisper uses 50 encoder steps a second. Leave context for trailing silence
         # without running a full 30-second window on every short reply.
         minimum_context = 384 if language == "en" else 768
+        if language_choice:
+            minimum_context = 256
         audio_context = min(1500, max(minimum_context, len(samples) // 320 + 128))
-        domain_hint = ["--prompt", FARM_VOCABULARY[language]] if language in FARM_VOCABULARY else []
+        hint = FARM_VOCABULARY.get(language) if not language_choice else None
+        domain_hint = ["--prompt", hint] if hint else []
         threads = min(4, os.cpu_count() or 1)
         prefix = wav_path.with_name("transcript")
         run([WHISPER, "-m", str(MODEL), "-f", str(wav_path), "-l", language, "-ng",
              "-t", str(threads), "-ac", str(audio_context), "-oj", "-of", str(prefix),
              "-bs", "2", "-bo", "2", "-tpi", "0.4", "-sns", "-nt", *domain_hint],
-            timeout=90)
-        result = json.loads(prefix.with_suffix(".json").read_text())
+            timeout=32 if language_choice else 90)
+        try:
+            result = json.loads(prefix.with_suffix(".json").read_text(encoding="utf-8", errors="replace"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise MediaError("decode") from exc
         text = " ".join(part["text"].strip() for part in result.get("transcription", []))
         if text.startswith(("[", "(", "♪", "♫")) and text.endswith(("]", ")", "♪", "♫")):
             text = ""

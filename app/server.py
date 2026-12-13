@@ -14,8 +14,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from . import knowledge, services
+from . import knowledge, sarvam, services
 from .advisor import advise
+from .farm_plan import PlanTurn, calendar, plan_turn
+from .farm_profile import PROFILE_CROPS, ProfileUpdate, SpokenAnswer, crop_question, parse_answer
+from .farm_records import RecordEntry, RecordSpeech, farm_date, interpret_record
 from .media import MediaError, ServerSpeech, capabilities, inspect
 from .store import Store
 
@@ -167,6 +170,10 @@ def save_turn(request, identifier, code, original="", topic=None, attachment=Non
     evidence = attachment["evidence"] if attachment else None
     frames = attachment.get("frames", ()) if attachment else ()
     answer, context = generate_advice(item["context"], original, code, evidence, topic, frames)
+    if answer["kind"] == "followup" and context.get("pending") == "crop":
+        prompt = crop_question(store.get_profile(browser)["profile"], code)
+        if prompt:
+            answer["text"] = prompt
     message = {"role": "user", "text": original, "language": code, "turn": turn_id}
     if attachment:
         message["media"] = {"id": attachment["id"], "kind": attachment["kind"]}
@@ -272,6 +279,78 @@ def create_app(store=None, speech=None):
     def languages():
         return LANGUAGE_CONFIG
 
+    @application.get("/api/farm-profile")
+    def farm_profile(request: Request):
+        return request.app.state.store.get_profile(owner(request))
+
+    @application.post("/api/farm-profile/answer")
+    def farm_profile_answer(data: SpokenAnswer):
+        try:
+            return parse_answer(data.field, data.text)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+
+    @application.post("/api/farm-profile")
+    def save_farm_profile(request: Request, data: ProfileUpdate):
+        if data.profile.acres is not None and any(
+            planting.acres is not None and planting.acres > data.profile.acres for planting in data.profile.plantings
+        ):
+            raise HTTPException(400, "profilePlotAcres")
+        result = request.app.state.store.save_profile(owner(request), data.profile.model_dump(), data.revision)
+        if result is None:
+            raise HTTPException(409, "profileChanged")
+        return result
+
+    @application.get("/api/farm-plan")
+    def get_farm_plan(request: Request):
+        store, farmer = request.app.state.store, owner(request)
+        return calendar(store.plan_settings(farmer), store.get_profile(farmer)["profile"])
+
+    @application.post("/api/farm-plan")
+    def update_farm_plan(request: Request, data: PlanTurn):
+        store, farmer = request.app.state.store, owner(request)
+        settings, profile = store.plan_settings(farmer), store.get_profile(farmer)["profile"]
+        try:
+            changes, question = plan_turn(data.text, settings, profile)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        return calendar(store.plan_settings(farmer, changes) if changes else settings, profile, question)
+
+    @application.get("/api/farm-records")
+    def list_farm_records(request: Request, crop: str | None = Query(None, max_length=32),
+                          field: str = Query("", max_length=80)):
+        if crop is not None and crop not in PROFILE_CROPS:
+            raise HTTPException(400, "recordScope")
+        return request.app.state.store.farm_records(owner(request), crop, field)
+
+    @application.post("/api/farm-records/interpret")
+    def interpret_farm_record(request: Request, data: RecordSpeech):
+        store, farmer = request.app.state.store, owner(request)
+        try:
+            result = interpret_record(data.text, data.draft, store.get_profile(farmer)["profile"])
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        if result["intent"] == "summary":
+            result["records"] = store.farm_records(farmer, result["crop"], result["field"])
+        return result
+
+    @application.post("/api/farm-records", status_code=201)
+    def save_farm_record(request: Request, data: RecordEntry):
+        if data.occurred.year < 2000 or data.occurred > farm_date():
+            raise HTTPException(400, "recordDate")
+        if data.crop is not None and data.crop not in PROFILE_CROPS:
+            raise HTTPException(400, "recordScope")
+        result = request.app.state.store.add_record(owner(request), data.model_dump(mode="json"))
+        if result is None:
+            raise HTTPException(409, "recordChanged")
+        return result
+
+    @application.delete("/api/farm-records/{identifier}", status_code=204)
+    def remove_farm_record(request: Request, identifier: str):
+        if not request.app.state.store.remove_record(owner(request), identifier):
+            raise HTTPException(404, "missing")
+        return Response(status_code=204)
+
     @application.post("/api/conversations", status_code=201, response_model=Conversation, response_model_exclude_unset=True)
     def create(request: Request, data: NewConversation):
         return request.app.state.store.create(owner(request), language(data.language))
@@ -311,19 +390,29 @@ def create_app(store=None, speech=None):
         return turn(request, identifier, data)
 
     @application.post("/api/speech")
-    def synthesize(request: Request, data: SpeechInput):
+    def synthesize(request: Request, data: SpeechInput, provider: Literal["local", "sarvam"] = "local"):
         if not data.text.strip():
             raise HTTPException(400, "invalid")
-        return Response(request.app.state.speech.synthesize(data.text, LANGUAGES[language(data.language)][3]),
-                        media_type="audio/mpeg")
+        _, _, locale, voice, *_ = LANGUAGES[language(data.language)]
+        if provider == "sarvam":
+            try:
+                audio = sarvam.synthesize(data.text, locale)
+            except sarvam.SarvamError:
+                raise HTTPException(503, "unavailable") from None
+        else:
+            audio = request.app.state.speech.synthesize(data.text, voice)
+        return Response(audio, media_type="audio/mpeg", headers={"X-Speech-Provider": provider})
 
     @application.post("/api/speech/transcribe", openapi_extra=BINARY_REQUEST)
     @application.post("/api/transcribe", include_in_schema=False)
     async def transcribe(request: Request, language_code: str = Query("en", alias="language"), fallback: str = "en",
-                         provider: Literal["local", "wispr"] = "local"):
+                         provider: Literal["local", "wispr"] = "local",
+                         purpose: Literal["conversation", "language-choice"] = "conversation"):
         code = language_code if language_code == "auto" else language(language_code)
         data = await bounded_body(request, 8_000_000)
         options = {"provider": "wispr"} if provider == "wispr" else {}
+        if purpose == "language-choice":
+            options["language_choice"] = True
         return await run_in_threadpool(request.app.state.speech.transcribe, data, code, language(fallback), **options)
 
     def checked_kind(kind):

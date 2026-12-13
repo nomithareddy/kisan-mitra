@@ -1,13 +1,14 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import {createPortal} from "react-dom";
 import {createRoot} from "react-dom/client";
-import {CloudSun, Download, History, House, LocateFixed, Mic, Settings, Sprout} from "lucide-react";
+import {CloudSun, Download, LocateFixed} from "lucide-react";
 import {labels, type Language} from "./labels";
 import "../../web/speech.js";
 import "../../web/styles.css";
+import "../../web/theme.css";
 import "./shell.css";
 
-type ShellState = {language: Language; view: string; weather: HTMLElement | null};
+type ShellState = {language: Language; weather: HTMLElement | null; install: HTMLElement | null};
 type Forecast = {
   place: string | null;
   source: string;
@@ -15,18 +16,6 @@ type Forecast = {
   forecast: {date: string; temp: number; chance: number; rain: number}[];
 };
 type InstallEvent = Event & {prompt(): Promise<void>};
-const tabs = [
-  ["home", "home", House],
-  ["doctor", "doctor", Sprout],
-  ["ask", "ask", Mic],
-  ["history", "history", History],
-  ["settings", "language", Settings],
-] as const;
-
-function perform(action: string) {
-  document.querySelector("#app")?.dispatchEvent(new CustomEvent("kisan:action", {detail: action}));
-}
-
 function Weather({language}: {language: Language}) {
   const copy = labels[language];
   const [place, setPlace] = useState("");
@@ -112,7 +101,7 @@ function Weather({language}: {language: Language}) {
 }
 
 function App() {
-  const [state, setState] = useState<ShellState>({language: "en", view: "home", weather: null});
+  const [state, setState] = useState<ShellState>({language: "en", weather: null, install: null});
   const [install, setInstall] = useState<InstallEvent>();
   const copy = labels[state.language];
 
@@ -140,15 +129,9 @@ function App() {
   return <>
     <div id="app" data-shell="react"/>
     {state.weather && createPortal(<Weather language={state.language}/>, state.weather)}
-    {install && <button type="button" className="soft install-app" onClick={() => {
+    {install && state.install && createPortal(<button type="button" className="soft install-app" onClick={() => {
       void install.prompt().finally(() => setInstall(undefined));
-    }}><Download size={17} aria-hidden/> {copy.install}</button>}
-    <nav className="app-tabs" aria-label={copy.nav}>
-      {tabs.map(([tab, action, Icon]) => <button key={tab} type="button" className={tab === "ask" ? "tab-ask" : ""}
-        onClick={() => perform(action)} aria-current={state.view === tab ? "page" : undefined}>
-        <Icon size={21} aria-hidden/><span>{copy[tab]}</span>
-      </button>)}
-    </nav>
+    }}><Download size={17} aria-hidden/> {copy.install}</button>, state.install)}
   </>;
 }
 

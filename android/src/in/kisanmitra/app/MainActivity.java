@@ -29,6 +29,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -39,6 +40,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 public final class MainActivity extends Activity {
+    private static final Uri HOSTED_ORIGIN = Uri.parse("https://kisan-mitra-928c.onrender.com");
     private static final int PICK_FILE = 31;
     private static final int WEB_PERMISSIONS = 32;
     private static final int RECOGNIZE = 33;
@@ -85,8 +87,8 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         origin = parseOrigin(getPreferences(MODE_PRIVATE).getString("origin", ""));
-        if (origin != null) web.loadUrl(origin.toString());
-        else chooseServer();
+        if (origin == null) origin = HOSTED_ORIGIN;
+        web.loadUrl(origin.toString());
     }
 
     private static Uri parseOrigin(String input) {
@@ -332,20 +334,24 @@ public final class MainActivity extends Activity {
         Intent prompt = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, raw)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4);
         try {
             speechActive = true;
             startActivityForResult(prompt, RECOGNIZE);
         } catch (ActivityNotFoundException | SecurityException error) {
             speechActive = false;
-            sendSpeech("", "voiceUnavailable");
+            sendSpeech(null, "voiceUnavailable");
         }
     }
 
-    private void sendSpeech(String text, String error) {
+    private void sendSpeech(ArrayList<String> words, String error) {
         if (channel == null || !channelReady) return;
         try {
+            String text = words == null || words.isEmpty() ? "" : words.get(0);
             JSONObject result = new JSONObject().put("text", text);
+            if (words != null && words.size() > 1) {
+                result.put("alternatives", new JSONArray(words.subList(1, Math.min(words.size(), 4))));
+            }
             if (error != null) result.put("error", error);
             channel.postMessage(new WebMessage(result.toString()));
         } catch (JSONException | IllegalStateException ignored) {
@@ -375,9 +381,9 @@ public final class MainActivity extends Activity {
         } else if (code == RECOGNIZE) {
             speechActive = false;
             ArrayList<String> words = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (status != RESULT_OK) sendSpeech("", "cancelled");
-            else if (words != null && !words.isEmpty()) sendSpeech(words.get(0), null);
-            else sendSpeech("", "noSpeech");
+            if (status != RESULT_OK) sendSpeech(null, "cancelled");
+            else if (words != null && !words.isEmpty()) sendSpeech(words, null);
+            else sendSpeech(null, "noSpeech");
         }
     }
 

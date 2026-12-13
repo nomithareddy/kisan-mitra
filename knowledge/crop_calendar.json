@@ -1,0 +1,82 @@
+{
+  "sources": {
+    "guntur_sowing": {
+      "label": "ICAR–CRIDA and ANGRAU · Guntur sowing windows",
+      "url": "https://www.icar-crida.res.in/CP/AndhraPradesh/AP1-Guntur%2031.1.11.pdf#page=8"
+    },
+    "andhra_windows": {
+      "label": "Andhra Pradesh Department of Agriculture · District sowing and harvest windows",
+      "url": "https://www.apagrisnet.gov.in/GO/2019/29-5-2019.PDF#page=41"
+    },
+    "guntur_maize": {
+      "label": "Andhra Pradesh Department of Agriculture · Guntur rabi maize",
+      "url": "https://apagrisnet.gov.in/pdf/Crop08122023.pdf#page=127"
+    },
+    "andhra_mango": {
+      "label": "National Horticulture Board · Coastal Andhra mango harvest",
+      "url": "https://nhb.gov.in/bulletin_files/fruits/mango/man004.pdf"
+    },
+    "warangal_sowing": {
+      "label": "ICAR–CRIDA and ANGRAU · Warangal sowing windows",
+      "url": "https://www.icar-crida.res.in/cp-2012/statewiseplans/Andhra%20pradesh%20%28Pdf%29/ANGRAU%2C%20Hyderabad/AP20-WARANGAL%2031.1.2011.pdf"
+    },
+    "warangal_rice": {
+      "label": "PJTAU · Warangal rice example maturity ranges",
+      "url": "https://pjtau.edu.in/files/publications/2024/PJTSAU-Varieties-2023.pdf#page=8"
+    },
+    "telangana_maize": {
+      "label": "PJTAU · Telangana kharif maize harvest reference",
+      "url": "https://www.pjtau.edu.in/files/AgriMkt/2021/may/vaanakalam-kharif-Maize.pdf"
+    }
+  },
+  "districts": {
+    "guntur": {
+      "names": ["Guntur", "గుంటూరు", "गुंटूर"],
+      "aliases": ["guntur|guntoor", "గుంటూరు|గుంటూర్", "गुंटूर|गुंतूर|गुन्टूर"],
+      "crops": {
+        "rice": [
+          {"season": "kharif", "sow": [6, 7], "harvest": [12, 1, 2], "irrigation": true, "sources": ["guntur_sowing", "andhra_windows"]},
+          {"season": "rabi", "sow": [12, 1], "harvest": [3, 4, 5], "irrigation": true, "sources": ["guntur_sowing", "andhra_windows"]}
+        ],
+        "maize": [
+          {"season": "rabi", "sow": [11, 12, 1], "harvest": [4, 5], "irrigation": true, "sources": ["guntur_maize"]}
+        ],
+        "cotton": [
+          {"season": "kharif", "sow": [7], "harvest": [10, 11, 12, 1, 2, 3], "sources": ["guntur_sowing", "andhra_windows"]}
+        ],
+        "mango": [
+          {"season": "orchard", "harvest": [4, 5], "sources": ["andhra_mango"]}
+        ]
+      }
+    },
+    "krishna": {
+      "names": ["Krishna", "కృష్ణా", "कृष्णा"],
+      "aliases": ["krishna|machilipatnam|gudivada", "కృష్ణా|కృష్ణ జిల్లా|మచిలీపట్నం|గుడివాడ", "कृष्णा|मछलीपट्टनम|मछलीपटनम|गुड़ीवाड़ा"],
+      "crops": {
+        "rice": [
+          {"season": "kharif", "sow": [6, 7, 8, 9], "harvest": [11, 12, 1], "irrigation": true, "sources": ["andhra_windows"]},
+          {"season": "rabi", "sow": [11, 12, 1, 2], "harvest": [3, 4, 5], "irrigation": true, "sources": ["andhra_windows"]}
+        ],
+        "maize": [
+          {"season": "rabi", "sow": [10, 11, 12, 1], "harvest": [3, 4, 5], "irrigation": true, "sources": ["andhra_windows"]}
+        ],
+        "mango": [
+          {"season": "orchard", "harvest": [4, 5], "sources": ["andhra_mango"]}
+        ]
+      }
+    },
+    "warangal": {
+      "names": ["Warangal", "వరంగల్", "वारंगल"],
+      "aliases": ["warangal|orugallu", "వరంగల్|వరంగల్లు|ఓరుగల్లు", "वारंगल|वरंगल"],
+      "crops": {
+        "rice": [
+          {"season": "kharif", "sow": [6, 7], "harvest": [10, 11], "irrigation": true, "sources": ["warangal_sowing", "warangal_rice"]},
+          {"season": "rabi", "sow": [10, 11], "harvest": [2, 3, 4], "irrigation": true, "sources": ["warangal_sowing", "warangal_rice"]}
+        ],
+        "maize": [
+          {"season": "kharif", "sow": [6, 7, 8], "harvest": [10, 11], "sources": ["warangal_sowing", "telangana_maize"]}
+        ]
+      }
+    }
+  }
+}

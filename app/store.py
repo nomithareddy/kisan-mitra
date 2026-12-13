@@ -38,6 +38,20 @@ class Store:
                     id TEXT PRIMARY KEY, conversation TEXT NOT NULL REFERENCES conversations(id),
                     kind TEXT NOT NULL, preview BLOB NOT NULL, evidence TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS farm_profiles (
+                    owner TEXT PRIMARY KEY, details TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS farm_plans (
+                    owner TEXT PRIMARY KEY, settings TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS farm_records (
+                    owner TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+                    crop TEXT, field TEXT NOT NULL, item TEXT, occurred TEXT NOT NULL, created TEXT NOT NULL,
+                    PRIMARY KEY (owner, id), CHECK (kind IN ('sale', 'wage', 'expense'))
+                );
+                CREATE INDEX IF NOT EXISTS records_owner_date ON farm_records(owner, occurred DESC, created DESC);
             """
             for statement in schema.split(";"):
                 if statement.strip():
@@ -47,6 +61,72 @@ class Store:
     def connect(self):
         with self.engine.begin() as db:
             yield db
+
+    def get_profile(self, owner):
+        with self.connect() as db:
+            row = db.exec_driver_sql(
+                "SELECT details, revision FROM farm_profiles WHERE owner=?", (owner,),
+            ).fetchone()
+        return {"profile": json.loads(row[0]), "revision": row[1]} if row else {"profile": None, "revision": 0}
+
+    def save_profile(self, owner, profile, revision):
+        details = json.dumps(profile, ensure_ascii=False)
+        with self.connect() as db:
+            if revision == 0:
+                changed = db.exec_driver_sql(
+                    "INSERT INTO farm_profiles (owner, details) VALUES (?,?) ON CONFLICT(owner) DO NOTHING",
+                    (owner, details),
+                ).rowcount
+            else:
+                changed = db.exec_driver_sql(
+                    "UPDATE farm_profiles SET details=?, revision=revision+1 WHERE owner=? AND revision=?",
+                    (details, owner, revision),
+                ).rowcount
+        return {"profile": profile, "revision": revision + 1} if changed else None
+
+    def plan_settings(self, owner, changes=None):
+        with self.connect() as db:
+            if changes:
+                db.exec_driver_sql("""
+                    INSERT INTO farm_plans (owner, settings) VALUES (?,?)
+                    ON CONFLICT(owner) DO UPDATE SET settings=json_patch(farm_plans.settings, excluded.settings)
+                """, (owner, json.dumps(changes, ensure_ascii=False)))
+            row = db.exec_driver_sql("SELECT settings FROM farm_plans WHERE owner=?", (owner,)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def add_record(self, owner, entry):
+        fields = ("id", "kind", "amount_paise", "crop", "field", "item", "occurred")
+        with self.connect() as db:
+            db.exec_driver_sql("""
+                INSERT INTO farm_records (owner, id, kind, amount_paise, crop, field, item, occurred, created)
+                VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO NOTHING
+            """, (owner, *(entry[field] for field in fields), timestamp()))
+            saved = db.exec_driver_sql("""
+                SELECT id, kind, amount_paise, crop, field, item, occurred FROM farm_records WHERE owner=? AND id=?
+            """, (owner, entry["id"])).mappings().one()
+        return dict(saved) if all(saved[field] == entry[field] for field in fields) else None
+
+    def farm_records(self, owner, crop=None, field=""):
+        scope = "WHERE owner=? AND (? IS NULL OR crop=?) AND (?='' OR field=?)"
+        params = (owner, crop, crop, field, field)
+        with self.connect() as db:
+            entries = db.exec_driver_sql(f"""
+                SELECT id, kind, amount_paise, crop, field, item, occurred FROM farm_records {scope}
+                ORDER BY occurred DESC, created DESC, rowid DESC LIMIT 30
+            """, params).mappings().all()
+            groups = db.exec_driver_sql(f"""
+                SELECT crop, field, COUNT(*) AS count,
+                    SUM(CASE WHEN kind='sale' THEN amount_paise ELSE 0 END) AS sales,
+                    SUM(CASE WHEN kind IN ('wage','expense') THEN amount_paise ELSE 0 END) AS costs
+                FROM farm_records {scope} GROUP BY crop, field ORDER BY COUNT(*) DESC, crop, field
+            """, params).mappings().all()
+        totals = {name: sum(group[name] for group in groups) for name in ("sales", "costs", "count")}
+        return {"entries": list(map(dict, entries)), "groups": list(map(dict, groups)), "totals": totals,
+                "scope": {"crop": crop, "field": field}}
+
+    def remove_record(self, owner, identifier):
+        with self.connect() as db:
+            return bool(db.exec_driver_sql("DELETE FROM farm_records WHERE owner=? AND id=?", (owner, identifier)).rowcount)
 
     @staticmethod
     def unpack(row):

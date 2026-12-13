@@ -72,8 +72,8 @@ FARM_LOCATION = re.compile(
     r"|(?:मेरा खेत|मेरा गाँव|నా పొలం|మా ఊరు)\s+(.{2,90})$"
 )
 NEGATIVE = re.compile(r"\b(?:no|not|without)\b|नहीं|नही|లేదు|లేవు|కాదు")
-# Telugu transcription can render the borrowed phrase “brown spots” with an extra r sound.
-TELUGU_BROWN_SPOTS = re.compile(r"బ్ర(?:్ర)?[ోౌ](?:న్|ం)\s*స్పర్(?:ట్|స్)")
+# Recorded Telugu speech can distort both words in the borrowed phrase “brown spots”.
+TELUGU_BROWN_SPOTS = re.compile(r"బ్ర(?:్ర)?[ోౌ](?:న్|ం)(?:స్)?\s*(?:స్పర్(?:ట్|స్)|పోట్స్)")
 
 
 def contains(text, aliases):
@@ -97,7 +97,7 @@ def reply(language, key, kind="guidance", links=(), **values):
             "links": [{"url": url, "label": label} for url, label in links]}
 
 
-def extract(state, text, original, pending, intent, symptoms):
+def extract(state, text, original, pending, intent, symptoms, topic=None):
     # Telugu uses the word for wheat as part of the phrase for the colour brown.
     crop_text = re.sub(r"గ[ోొ]ధుమ\s*రంగు", " ", text)
     found_crops = matches(crop_text, CROPS)
@@ -139,7 +139,7 @@ def extract(state, text, original, pending, intent, symptoms):
     if len(text) > 1:
         known = next((place for place in services.PLACES if place in text), None)
         location = FARM_LOCATION.search(text)
-        if not location and intent in {"weather", "market"}:
+        if not location and (topic or intent) in {"weather", "market"}:
             location = LOCATION.search(text)
         if location:
             place = re.sub(r"\s+(?:today|tomorrow|ఈ రోజు|రేపు|आज|कल)$", "", location[1] or location[2])
@@ -165,7 +165,7 @@ def advise(previous, original, language, evidence=None, topic=None):
     scheme = knowledge.find_scheme(text, language)
     raw_intents = matches(text, INTENTS)
     intent = "scheme" if scheme else raw_intents[0] if raw_intents else None
-    crops = extract(state, text, original, pending, intent, spoken_symptoms)
+    crops = extract(state, text, original, pending, intent, spoken_symptoms, topic)
     if evidence:
         state["visual"] = evidence
 
