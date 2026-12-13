@@ -192,7 +192,7 @@
           [node("facade", "Same-origin API client", "Component", "Sends turns and tool data to API routes. Restores saved state from the browser scope.", "conversation-code")]
         ],
         edges: [["shell","session","Mounts the shared controller."],["shell","views","Renders tools in the active language."],["session","facade","Submits a recognized turn and receives a reply."],["views","facade","Requests data or confirms an entry."],["capture","facade","Uploads real media bytes."]],
-        notes: ["The same web modules run in browser and APK. Browser or device voice may use the platform service. Hands-free listening begins on a gesture and resumes after playback ends."],
+        notes: ["The browser and APK share the web modules. The voice session starts with a localized greeting and follows the farmer between tools. A browser can require one tap to allow playback."],
         sources: [source("React shell", "../frontend/src/main.tsx"), source("Web controller", "../web/main.js"), source("Camera controller", "../web/camera.js")]
       },
       android: {
@@ -370,7 +370,7 @@
         ["home() and loadFarmTool()", "web/main.js", "Open a tool, restore stored settings, and switch to the selected language.", "Accept a voice turn or an optional text input."],
         ["farmToolJob() and farmToolTurn()", "web/main.js", "Run a planner query, interpret a record, or request a scoped total.", "Show a plan, ask for missing information, or read back a record draft."],
         ["planPanel(), recordsPanel(), saveRecord()", "web/farm-tools.js · web/main.js", "Render the month grid or ledger, and require confirmation before writing an entry."]
-      ], ["The theme loads locally bundled assets and preserves light or dark preference. When hands-free is active, prompts resume recognition after playback."],
+      ], ["The theme loads locally bundled assets and preserves light or dark preference. Speech playback ends before the app reopens the microphone for the next turn."],
       [source("Farm tool controller", "../web/main.js"), source("Calendar and ledger view code", "../web/farm-tools.js")]);
 
     const byId = id => document.getElementById(id);

@@ -5,18 +5,26 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get("KISAN_URL", "http://localhost:3000")
 SPEECH_STUB = """
+window.testRecognitionLocales = [];
 window.SpeechRecognition = class {
   start() {
-    this.onstart();
     window.testBrowserSpeech = this;
+    window.testRecognitionLocales.push(this.lang);
+    this.onstart();
   }
-  stop() {
-    const result = [{transcript: "My rice leaves have brown spots."}];
-    result.isFinal = true;
-    this.onresult({resultIndex: 0, results: [result]});
+  deliver(transcript) {
+    window.testBrowserSpeech = null;
+    if (transcript) {
+      const result = [transcript].flat().slice(0, this.maxAlternatives || 1).map(text => ({transcript: text}));
+      result.isFinal = true;
+      this.onresult({resultIndex: 0, results: [result]});
+    }
     this.onend();
   }
-  abort() { this.onend?.(); }
+  abort() {
+    if (window.testBrowserSpeech === this) window.testBrowserSpeech = null;
+    this.onend?.();
+  }
 };
 window.webkitSpeechRecognition = undefined;
 """
@@ -24,6 +32,7 @@ REPLY_VOICE_STUB = """
 window.testVoices = [
   {name: "Local English", lang: "en-IN", localService: true},
   {name: "Local Telugu", lang: "te-IN", localService: true},
+  {name: "Local Hindi", lang: "hi-IN", localService: true},
   {name: "Samantha", lang: "en-US", localService: true},
   {name: "Geeta", lang: "te-IN", localService: true},
 ];
@@ -31,12 +40,19 @@ window.SpeechSynthesisUtterance = class {
   constructor(text) { this.text = text; }
 };
 window.speechSynthesis.getVoices = () => window.testVoices;
+window.testReplies = [];
 window.speechSynthesis.speak = reply => {
   window.testReplyVoice = [reply.voice?.name, reply.lang];
+  window.testReplies.push({text: reply.text, lang: reply.lang});
   reply.onstart();
   setTimeout(reply.onend, 0);
 };
 """
+
+
+def speak(page, text):
+    page.wait_for_function("Boolean(window.testBrowserSpeech)")
+    page.evaluate("text => window.testBrowserSpeech.deliver(text)", text)
 
 
 def sarvam_playback(browser):
@@ -44,7 +60,7 @@ def sarvam_playback(browser):
     page = browser.new_page(service_workers="block")
     sample = page.request.post(BASE + "/api/speech", data={"language": "te", "text": "నమస్కారం"})
     assert sample.ok and sample.headers["x-speech-provider"] == "local"
-    page.add_init_script(REPLY_VOICE_STUB + """
+    page.add_init_script(SPEECH_STUB + REPLY_VOICE_STUB + """
       localStorage.setItem('km-language', 'te');
       window.testAudioStarts = 0;
       const start = AudioBufferSourceNode.prototype.start;
@@ -72,16 +88,16 @@ def sarvam_playback(browser):
     page.route("**/api/config", configure)
     page.route(lambda url: url.endswith("/api/speech?provider=sarvam"), cloud)
     page.goto(BASE)
-    listen = page.locator('[data-action="voice-guide"]')
     expect(page.locator("html")).to_have_attribute("lang", "te")
-    listen.click()
+    if page.locator('[data-action="voice-toggle"]').get_attribute("aria-pressed") == "false":
+        page.locator('[data-action="quick-ask"]').click()
     page.wait_for_function("window.testAudioStarts === 1")
     assert not page.evaluate("window.testReplyVoice")
-    listen.click()
+    speak(page, "మళ్లీ చెప్పు")
     page.wait_for_function("window.testReplyVoice?.[0] === 'Geeta'")
     page.evaluate("() => { window.speechSynthesis.speak = reply => reply.onerror(); }")
     with page.expect_response(lambda res: res.url.endswith("/api/speech")) as local:
-        listen.click()
+        speak(page, "మళ్లీ చెప్పు")
     assert local.value.ok and local.value.headers["x-speech-provider"] == "local"
     assert len(requests) == 3 and all(item["language"] == "te" for item in requests)
     assert local.value.request.post_data_json == requests[-1]
@@ -118,10 +134,7 @@ def run():
         speech = page.request.get(BASE + "/api/config").json()["speech"]
         assert not any(speech[provider] for provider in ("transcribe", "wispr", "sarvam"))
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-        mic = page.locator(".mic:visible")
-        mic.click()
-        expect(mic).to_have_attribute("aria-pressed", "true")
-        mic.click()
+        speak(page, "My rice leaves have brown spots.")
         expect(page.locator(".assistant-message")).to_contain_text("How many days")
         expect(page.locator("[data-action='replay']")).to_be_visible()
         assert page.evaluate("window.testReplyVoice") == ["Samantha", "en-US"]
@@ -152,6 +165,11 @@ def run():
         page.goto(BASE)
         page.locator('[data-action="quick-ask"]').click()
         expect(page.get_by_role("alert")).to_contain_text("Microphone speech is unavailable")
+        hero = page.locator('[data-action="quick-ask"]')
+        if hero.count():
+            hero.click()
+        expect(page.locator("h1")).to_have_text("Ask Mitra")
+        expect(page.locator('[data-action="type"]')).to_be_visible()
         sarvam_playback(browser)
         browser.close()
     print("PWA: navigation, microphone, keyless playback, Sarvam fallback, install and offline cache passed.")

@@ -16,7 +16,7 @@ function finishOnPause(context, stream, finish) {
     const now = performance.now();
     if (level > 0.016) lastSpeech = now;
     const silent = lastSpeech === null ? now - started > 12_000 : now - lastSpeech > 1_350;
-    if (silent) finish();
+    if (silent) finish(lastSpeech !== null);
   }, 100);
   return () => {
     clearInterval(timer);
@@ -58,8 +58,12 @@ class RecordedRecognition {
       const timer = setTimeout(this.finish, 28_000);
       let stopPauseTimer;
       let blob;
+      let quiet = false;
       try {
-        stopPauseTimer = finishOnPause(this.context, stream, this.finish);
+        stopPauseTimer = finishOnPause(this.context, stream, heard => {
+          quiet = !heard;
+          this.finish();
+        });
         blob = await recording;
       } finally {
         stopPauseTimer?.();
@@ -68,7 +72,7 @@ class RecordedRecognition {
         this.finish = null;
       }
       if (this.cancelled) throw new SpeechError("cancelled");
-      if (!blob.size) throw new SpeechError("noSpeech");
+      if (quiet || !blob.size) throw new SpeechError("noSpeech");
       update("transcribing");
       this.controller = new AbortController();
       const query = new URLSearchParams({language, fallback, provider: this.provider});
@@ -140,32 +144,39 @@ class BrowserRecognition {
     });
   }
 
-  stop() { this.recognition?.stop(); }
   cancel() { this.recognition?.abort(); }
 }
 
 let androidPort;
 let androidReply;
+let androidInline = false;
 
 window.addEventListener("message", event => {
   if (event.data !== "kisan-native-v1" || !event.ports[0]) return;
   androidPort?.close();
+  androidReply?.({error: "cancelled"});
   androidPort = event.ports[0];
+  androidInline = false;
   androidPort.onmessage = ({data}) => {
-    if (!androidReply) return;
     try {
-      androidReply(JSON.parse(data));
+      const message = JSON.parse(data);
+      if (message.inline) androidInline = true;
+      else androidReply?.(message);
     } catch {
-      androidReply({error: "voiceUnavailable"});
+      androidReply?.({error: "voiceUnavailable"});
     }
   };
   androidPort.postMessage("ready");
+  androidPort.postMessage("capabilities");
+  window.dispatchEvent(new Event("kisan:speech-ready"));
 });
 
 class AndroidRecognition {
   run(locale, update, {languageChoice}) {
     return new Promise((resolve, reject) => {
+      this.port = androidPort;
       const finish = result => {
+        if (result.listening === true) return update("listening");
         clearTimeout(timeout);
         if (androidReply === finish) androidReply = null;
         this.finish = null;
@@ -177,20 +188,31 @@ class AndroidRecognition {
           language: null, provider: "android",
         });
       };
-      const timeout = setTimeout(() => finish({error: "noSpeech"}), 35_000);
+      const timeout = setTimeout(() => {
+        this.send("cancel");
+        finish({error: "noSpeech"});
+      }, 35_000);
       androidReply = finish;
       this.finish = finish;
       try {
-        androidPort.postMessage(locale);
-        update("listening");
+        this.port.postMessage(locale);
+        if (!androidInline) update("listening");
       } catch {
         finish({error: "voiceUnavailable"});
       }
     });
   }
 
-  stop() { /* The device's voice dialogue owns recording controls. */ }
-  cancel() { this.finish?.({error: "cancelled"}); }
+  send(message) {
+    if (!androidInline || this.port !== androidPort || !this.finish) return;
+    try { this.port.postMessage(message); }
+    catch { /* The activity can close the channel before the page gets notified. */ }
+  }
+
+  cancel() {
+    this.send("cancel");
+    this.finish?.({error: "cancelled"});
+  }
 }
 
 export class Speech {
@@ -233,14 +255,18 @@ export class Speech {
     }
   }
 
-  finish() { this.active?.stop(); }
   cancel() { this.active?.cancel(); }
+  get playing() { return Boolean(this.playback); }
+  get nativeDialog() { return this.active instanceof AndroidRecognition && !androidInline; }
+
+  prepare() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (Context) this.context ??= new Context();
+    return this.context?.state === "running";
+  }
 
   unlock() {
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
-    this.context ??= new Context();
-    if (this.context.state === "suspended") this.context.resume().catch(() => {});
+    if (!this.prepare() && this.context) void this.context.resume().catch(() => {});
   }
 
   halt() {

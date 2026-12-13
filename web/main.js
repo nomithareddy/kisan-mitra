@@ -1,4 +1,4 @@
-import {copy, command, spokenLanguage} from "./copy.js";
+import {copy, command, spokenLanguage, voiceCommandPhrase} from "./copy.js";
 import {PhotoCamera} from "./camera.js";
 import {icon} from "./icons.js";
 import {launcher, tools, upcomingTool, voiceTools, voiceTopics} from "./launcher.js";
@@ -31,8 +31,10 @@ const local = {
 const uid = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const supported = new Set(Object.keys(copy));
 const rememberedLanguage = local.get("km-language");
+const browserLanguage = (navigator.languages || [navigator.language]).map(locale => locale?.toLowerCase().split("-")[0])
+  .find(code => supported.has(code));
 const state = {
-  lang: supported.has(rememberedLanguage) ? rememberedLanguage : "en",
+  lang: supported.has(rememberedLanguage) ? rememberedLanguage : browserLanguage ?? "en",
   provider: local.get("km-provider"),
   automatic: (local.get("km-auto") ?? (supported.has(rememberedLanguage) ? "false" : "true")) === "true",
   replyLanguage: null,
@@ -44,7 +46,13 @@ let lastSpoken = null;
 let savedProfile = null;
 let profileFlow;
 let activeVoiceTool = "ask";
-let handsFree = null;
+let handsFree = {};
+let voiceIdle = false;
+let voiceReady = false;
+let audioReady = false;
+let welcomePending = true;
+let voiceTimer;
+let quietTurns = 0;
 let farmTool = null;
 let homePlan = null;
 const t = key => copy[state.lang][key] || profileCopy[state.lang][key] || farmToolCopy[state.lang][key] || key;
@@ -77,18 +85,28 @@ let languages = [
   ["hi", "हिन्दी", "hi-IN", "hi", true],
 ];
 let adviceMode = "demo";
-let speech = new Speech({}, speaking, showError);
-const recognitionProvider = languagePicker => languagePicker && speech.choices().includes("local") ? "local" : state.provider;
+let speechPreference = null;
+let speech = new Speech({}, speaking, playbackFailed);
+function recognitionProvider(languagePicker = false) {
+  const choices = speech.choices();
+  return [languagePicker ? "local" : null, state.provider, speechPreference, choices[0]]
+    .find(provider => choices.includes(provider));
+}
 
 function speaking(value) {
   state.speaking = value;
   updateStatus();
 }
 function showError(key, aloud = false) {
-  handsFree = null;
   state.error = t(key) === key ? "error" : key;
   updateStatus();
-  if (aloud && state.error !== "playback") speech.speak(t(state.error), state.lang, language(state.lang)[2]);
+  if (aloud) say(t(state.error));
+}
+function playbackFailed() {
+  if (lastSpoken?.opening) welcomePending = true;
+  if (speech.context && speech.context.state !== "running") audioReady = false;
+  pauseVoice();
+  showError("playback");
 }
 function resetFeedback() {
   state.error = "";
@@ -98,9 +116,9 @@ function button(label, symbol, action, classes = "soft", other = "") {
   return `<button type="button" class="${classes}" data-action="${action}" ${other}>${icon(symbol)}<span>${escape(label)}</span></button>`;
 }
 
-function handsFreeButton(classes = "soft") {
-  return button(t(handsFree ? "pauseVoice" : "handsFree"), "waves", "handsfree", classes,
-    `aria-pressed="${Boolean(handsFree)}"`);
+function voiceControl() {
+  return `<button type="button" class="header-icon voice-control" data-action="voice-toggle"
+    aria-label="${escape(t("startVoice"))}">${icon("mic",20)}</button>`;
 }
 
 function header() {
@@ -111,6 +129,7 @@ function header() {
   return `<header class="topbar"><div class="wrap topbar-inner">
     ${heading}
     <div class="header-actions">
+      ${voiceControl()}
       <button type="button" class="header-icon theme-toggle" data-action="theme" aria-pressed="${theme === "dark"}"
         aria-label="${escape(themeLabel())}">${icon(theme === "dark" ? "sun" : "moon", 20)}</button>
       <button type="button" class="header-icon header-profile" data-action="profile"
@@ -139,18 +158,13 @@ function voiceCard() {
       <button type="button" class="clear" data-action="help" aria-label="${escape(t("help"))}">${icon("help",21)}</button>
     </div>
     <h2 id="voice-title">${escape(title)}</h2>
-    <div class="mic-halo"><div class="mic-middle">
-      <button type="button" class="mic" data-action="mic" aria-pressed="false" aria-describedby="voice-status">${icon("mic",38)}</button>
-    </div></div>
     <p class="status" id="voice-status" aria-live="polite"></p>
     <p class="interim" id="interim"></p>
     <p class="voice-error" id="voice-error" role="alert" hidden></p>
     ${farmTool ? farmToolPrompt() : ""}
     <div class="voice-actions">
-      ${handsFreeButton()}
       ${cropTools ? button(t("cropPhoto"), "camera", "camera") + button(t("videoQuick"), "video", "video-quick") : ""}
       ${button(t("type"), "keyboard", "type", "soft", `${expanded} aria-controls="text-form"`)}
-      ${button(t("stop"), "stop", "stop", "soft", "data-stop hidden")}
     </div>
     ${typing()}
     ${farmTool ? "" : transcript()}
@@ -209,6 +223,7 @@ function cropName(crop) { return cropNames[crop]?.[["en", "te", "hi"].indexOf(st
 function historyPage() {
   return `<section class="card history" aria-labelledby="history-title">
     <div class="history-heading"><h1 id="history-title">${escape(t("history"))}</h1>${button(t("newChat"), "plus", "newChat", "primary")}</div>
+    <p id="history-voice-status" class="voice-notice" role="status"></p>
     ${state.previous.length ? `<div class="history-list">${state.previous.map(item => {
       const stamp = new Date(item.updated);
       const date = new Intl.DateTimeFormat(language(state.lang)[2], {dateStyle: "medium", timeStyle: "short"}).format(stamp);
@@ -235,7 +250,7 @@ function modalContent() {
     return {
       title: t("languageTitle"),
       body: `<p class="dialog-note">${escape(t("languageHint"))}</p>
-      <div class="dialog-actions">${button(t("chooseVoice"), "mic", "language-mic", "primary")}${rows}</div>
+      <div class="dialog-actions">${rows}</div>
       ${recognitionSettings()}
       <details><summary>${escape(t("moreLanguages"))}</summary>
         <p class="dialog-note">${escape(t("unavailableLang"))}</p>
@@ -275,12 +290,13 @@ function modalContent() {
 function recognitionSettings() {
   const choices = speech.choices();
   if (!choices.length) return "";
+  const selected = recognitionProvider();
   return `<details><summary>${escape(t("mode"))}</summary>
     ${choices.some(provider => provider === "local" || provider === "wispr") ? `<label class="setting">${escape(t("mode"))}
       <select data-setting="automatic"><option value="false" ${!state.automatic ? "selected" : ""}>${escape(t("fixed"))}</option>
       <option value="true" ${state.automatic ? "selected" : ""}>${escape(t("auto"))}</option></select></label>` : ""}
     <label class="setting">${escape(t("provider"))}<select data-setting="provider">
-      ${choices.map(provider => `<option value="${provider}" ${state.provider === provider ? "selected" : ""}>${escape(t(`${provider}Mode`))}</option>`).join("")}
+      ${choices.map(provider => `<option value="${provider}" ${selected === provider ? "selected" : ""}>${escape(t(`${provider}Mode`))}</option>`).join("")}
     </select></label></details>`;
 }
 
@@ -290,10 +306,9 @@ function profileDialog() {
   const {step, draft, notice} = profileFlow;
   if (step === "loading") return {title, body: `<p role="status">${escape(t("profileLoading"))}</p>`};
   if (step === "unavailable") return {title, body: button(t("profileContinue"), "next", "profile", "primary")};
-  const mic = button(t("profileSay"), "mic", "profile-mic", "primary");
   if (step === "language") {
     return {title, body: `<p class="profile-question">${escape(t("profileOpening"))}</p>
-      <div class="dialog-actions">${mic}${languages.filter(item => item[4]).map(([code, name]) =>
+      <div class="dialog-actions">${languages.filter(item => item[4]).map(([code, name]) =>
         button(name, "globe", "profile-language", "soft", `data-code="${code}" lang="${code}"`)).join("")}</div>
       <p id="profile-interim" class="interim" aria-live="polite"></p>`};
   }
@@ -313,12 +328,12 @@ function profileDialog() {
       <dl class="profile-summary">${summary}</dl>
       <div class="profile-actions">${step === "saved"
         ? button(t("profileRead"), "volume", "profile-read")
-        : mic + (step === "review" ? button(t("profileSave"), "check", "profile-save", "soft", "data-submit") : "")}</div>
+        : step === "review" ? button(t("profileSave"), "check", "profile-save", "soft", "data-submit") : ""}</div>
       ${step === "saved" ? recognitionSettings() : ""}
       <p id="profile-interim" class="interim" aria-live="polite"></p>`};
   }
   return {title, body: `<p class="profile-question" aria-live="polite">${escape(words.fields[step][1])}</p>
-    <div class="profile-actions">${mic}${button(t("profileSkip"), "next", "profile-skip")}</div>
+    <div class="profile-actions">${button(t("profileSkip"), "next", "profile-skip")}</div>
     <p id="profile-interim" class="interim" aria-live="polite"></p>
     <details id="profile-typing"><summary>${escape(t("type"))}</summary>
       <form id="profile-answer-form" class="profile-answer-form">
@@ -326,19 +341,6 @@ function profileDialog() {
         <button type="submit" class="soft" data-submit>${escape(t("profileContinue"))}</button>
       </form>
     </details>`};
-}
-
-function mobileControls() {
-  if (!voiceTools.has(state.view) || !state.chat?.messages.length) return "";
-  return `<div class="mobile-controls">
-    <p id="dock-status" aria-live="polite"></p>
-    <div>
-      ${button(t("micCaption"), "mic", "mic", "primary dock-mic")}
-      ${handsFreeButton("soft dock-secondary")}
-      ${["ask", "doctor"].includes(state.view) ? button(t("cropPhoto"), "camera", "camera", "soft dock-secondary") : ""}
-      ${button(t("stop"), "stop", "stop", "soft dock-secondary", "data-stop hidden")}
-    </div>
-  </div>`;
 }
 
 function pageContent() {
@@ -361,7 +363,7 @@ function render() {
   document.documentElement.lang = state.lang;
   const footer = voiceTools.has(state.view) ? `<footer><span>${escape(t(adviceMode === "ai" ? "aiMode" : "demoMode"))}</span></footer>` : "";
   root.innerHTML = `${header()}<main class="wrap main">
-    ${pageContent()}${footer}</main>${mobileControls()}
+    ${pageContent()}${footer}</main>
     <dialog aria-labelledby="dialog-title"></dialog>
   `;
   if (!voiceTools.has(state.view) && !farmTool) root.querySelector("main").insertAdjacentHTML("beforeend",
@@ -378,7 +380,8 @@ function renderDialog() {
   const dialog = document.querySelector("dialog");
   const {title, body} = modalContent();
   dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${escape(title)}</h2>
-    <button type="button" class="clear" data-action="close" aria-label="${escape(t("close"))}" autofocus>${icon("close",22)}</button></div>
+    <div class="dialog-controls">${["profile", "language"].includes(state.modal) ? voiceControl() : ""}
+    <button type="button" class="clear" data-action="close" aria-label="${escape(t("close"))}" autofocus>${icon("close",22)}</button></div></div>
     ${body}<p id="dialog-status" role="status"></p><p class="voice-error" id="dialog-error" role="alert" hidden></p>`;
   if (!dialog.open) dialog.showModal();
   dialog.oncancel = event => {
@@ -388,18 +391,13 @@ function renderDialog() {
 }
 
 function updateStatus() {
-  const status = state.busy || (state.recording ? "listening" : state.preparing ? "transcribing" : state.speaking ? "speaking" : "micCaption");
-  for (const element of document.querySelectorAll("#voice-status, #dialog-status, #dock-status, #history-voice-status")) {
+  const enabled = Boolean(audioReady && handsFree && !voiceIdle);
+  const status = state.busy || (state.recording ? "listening" : state.preparing ? "startingMic" :
+    state.speaking ? "speaking" : !audioReady ? "startVoice" : enabled ? "voiceReady" : "resumeVoice");
+  for (const element of document.querySelectorAll("#home-voice-status, #voice-status, #dialog-status, #history-voice-status")) {
     let text = t(status);
-    if (status === "micCaption") {
-      const selected = element.id === "dialog-status"
-        ? (["language", "profile"].includes(state.modal) && recognitionProvider(state.modal === "language" || profileFlow?.step === "language"))
-        : state.provider;
-      if (selected === "wispr") text = t("wisprNotice");
-      else if (element.id !== "voice-status") text = "";
-    }
-    if (element.id === "dock-status" && state.error) text = t(state.error);
-    if (element.id === "history-voice-status") element.hidden = !text;
+    if (element.id === "dialog-status" && !["profile", "language"].includes(state.modal)) text = "";
+    if (status === "listening" && recognitionProvider() === "wispr") text += ` ${t("wisprNotice")}`;
     if (element.textContent !== text) element.textContent = text;
   }
   for (const element of document.querySelectorAll("#voice-error, #dialog-error, #history-error, #page-error")) {
@@ -408,30 +406,22 @@ function updateStatus() {
   }
   const interim = document.querySelector(state.modal === "profile" ? "#profile-interim" : "#interim");
   if (interim) interim.textContent = state.interim;
-  for (const mic of document.querySelectorAll('[data-action="mic"], [data-action="language-mic"], [data-action="profile-mic"]')) {
-    const symbol = state.recording ? "stop" : "mic";
-    mic.setAttribute("aria-pressed", String(state.recording));
-    mic.setAttribute("aria-label", t(state.recording ? "tapDone" : mic.dataset.action === "language-mic" ? "chooseVoice" : "micCaption"));
-    if (mic.dataset.symbol !== symbol) {
-      mic.dataset.symbol = symbol;
-      const oldIcon = mic.querySelector("svg");
-      if (oldIcon) oldIcon.outerHTML = icon(symbol, mic.classList.contains("mic") ? 38 : 20);
+  const label = t(enabled ? "pauseVoice" : audioReady ? "resumeVoice" : "startVoice");
+  for (const control of document.querySelectorAll('[data-action="voice-toggle"]')) {
+    control.setAttribute("aria-label", label);
+    control.title = label;
+    control.setAttribute("aria-pressed", String(enabled));
+    control.dataset.listening = String(state.recording);
+    const symbol = enabled ? "stop" : "mic";
+    if (control.dataset.symbol !== symbol) {
+      control.dataset.symbol = symbol;
+      control.innerHTML = icon(symbol, 20);
     }
-    if (mic.classList.contains("dock-mic") || mic.dataset.action === "profile-mic") {
-      mic.querySelector("span").textContent = t(state.recording ? "tapDone" :
-        mic.dataset.action === "profile-mic" ? "profileSay" : "micCaption");
-    }
-    mic.disabled = Boolean(state.busy || state.preparing);
-  }
-  for (const stop of document.querySelectorAll("[data-stop]")) stop.hidden = !state.speaking;
-  for (const toggle of document.querySelectorAll('[data-action="handsfree"]')) {
-    toggle.setAttribute("aria-pressed", String(Boolean(handsFree)));
-    toggle.querySelector("span").textContent = t(handsFree ? "pauseVoice" : "handsFree");
-    toggle.disabled = !handsFree && Boolean(state.busy || state.preparing);
   }
   for (const element of document.querySelectorAll("[data-submit], [data-topic], [data-farm-mutation], [data-action='newChat'], [data-action='open']")) {
     element.disabled = Boolean(state.busy);
   }
+  scheduleVoice();
 }
 
 function cancelListen() {
@@ -446,7 +436,6 @@ function cancelListen() {
 let dialogTrigger;
 function openModal(name, trigger) {
   if (state.busy) return;
-  handsFree = null;
   camera.close();
   cancelListen();
   speech.halt();
@@ -455,11 +444,12 @@ function openModal(name, trigger) {
   state.modal = name;
   renderDialog();
   updateStatus();
+  if (name === "language" && audioReady) say(t("languageHint"));
 }
 function closeModal() {
   camera.close();
   cancelListen();
-  if (state.modal === "profile") speech.halt();
+  if (state.modal === "profile" || state.modal === "language") speech.halt();
   state.modal = null;
   resetFeedback();
   document.querySelector("dialog")?.close();
@@ -520,38 +510,88 @@ async function capturePhoto(button) {
   }
 }
 
-function say(text, lang = state.lang, afterPlayback) {
-  if (!text) return;
-  lastSpoken = {text, lang};
-  speech.speak(text, lang, language(lang)[2], afterPlayback);
+function say(text, lang = state.lang, opening = false) {
+  if (!text || document.hidden || !audioReady) return;
+  if (state.recording || state.preparing) cancelListen();
+  lastSpoken = {text, lang, opening};
+  void speech.speak(text, lang, language(lang)[2]);
 }
 
-function sayResponse(text, lang = state.lang) {
-  const session = handsFree;
-  if (document.hidden) return;
-  if (state.recording || state.preparing) cancelListen();
-  say(text, lang, () => {
-    if (session && handsFree === session && state.view === session.view && !document.hidden
-        && !state.modal && !state.busy && !state.recording && !state.preparing) void record();
-  });
+function editingText() {
+  return state.typing || document.activeElement?.matches('textarea, input:not([type="file"]), select') ||
+    Boolean(document.querySelector("#profile-typing[open]"));
+}
+
+function voiceTarget() {
+  if (!voiceReady || !audioReady || !handsFree || voiceIdle || document.hidden || state.busy || state.recording ||
+      state.preparing || speech.playing || editingText()) return null;
+  if (state.modal === "language") return "language";
+  if (state.modal === "profile" && profileFlow && !["loading", "unavailable"].includes(profileFlow.step)) {
+    return "profile";
+  }
+  if (state.modal || (farmTool && !farmTool.result && !farmTool.loadError)) return null;
+  return "conversation";
+}
+
+function scheduleVoice(delay = 90) {
+  if (voiceTimer || !voiceTarget()) return;
+  voiceTimer = setTimeout(() => {
+    voiceTimer = null;
+    const target = voiceTarget();
+    if (!target) return;
+    if (welcomePending && target === "conversation") {
+      welcomePending = false;
+      const greeting = savedProfile?.name ? profileGreeting(savedProfile, state.lang) : t("hello");
+      say(`${greeting} ${t("welcomeIntro")}`, state.lang, true);
+      return;
+    }
+    if (!speech.choices().length) {
+      pauseVoice();
+      showError("voiceUnavailable");
+      return;
+    }
+    if (farmTool?.result && !farmTool.announced && !state.modal) {
+      farmTool.announced = true;
+      say(t(farmTool.result.missing || (farmTool.view === "farm" ? "farmHint" : "recordsHint")));
+      return;
+    }
+    void record(target === "language" || (target === "profile" && profileFlow.step === "language"));
+  }, delay);
+}
+
+function unlockVoice() {
+  speech.unlock();
+  audioReady = true;
+  if (voiceIdle) {
+    voiceIdle = false;
+    quietTurns = 0;
+  }
+  updateStatus();
 }
 
 function pauseVoice() {
   handsFree = null;
+  voiceIdle = false;
+  clearTimeout(voiceTimer);
+  voiceTimer = null;
   cancelListen();
   speech.halt();
   updateStatus();
 }
 
-function toggleHandsFree() {
-  if (handsFree) return pauseVoice();
-  if (state.busy || state.preparing || state.modal || document.hidden) return;
-  handsFree = {view: state.view};
-  if (state.recording) updateStatus();
-  else if (farmTool && !farmTool.reply) {
-    sayResponse(t(farmTool.result?.missing || (farmTool.view === "farm" ? "farmHint" : "recordsHint")));
-  }
-  else void record();
+function resumeVoice() {
+  handsFree ??= {};
+  quietTurns = 0;
+  resetFeedback();
+  unlockVoice();
+}
+
+function retryQuietTurn() {
+  clearTimeout(voiceTimer);
+  voiceTimer = null;
+  if (++quietTurns >= 3) voiceIdle = true;
+  else scheduleVoice(400);
+  updateStatus();
 }
 
 function applyLanguage(code) {
@@ -564,21 +604,17 @@ function applyLanguage(code) {
 
 function selectLanguage(code, greet = true) {
   if (!supported.has(code)) return showError("unavailableLang");
-  handsFree = null;
   closeModal();
   applyLanguage(code);
   render();
   document.querySelector('[data-action="profile"]')?.focus();
-  if (greet) say(t("greeting"));
+  if (greet && audioReady) {
+    welcomePending = false;
+    say(t("greeting"));
+  }
 }
 
 const profileIsOpen = flow => state.modal === "profile" && profileFlow === flow;
-
-function listenForProfileAnswer(flow, step) {
-  if (profileIsOpen(flow) && flow.step === step && flow.auto && step !== "saved" && speech.choices().length) {
-    void record(step === "language");
-  }
-}
 
 function speakProfile() {
   const flow = profileFlow;
@@ -592,7 +628,8 @@ function speakProfile() {
   ].join(" ");
   else if (step === "correction") prompt = words.profileCorrection;
   else prompt = `${step === "acres" && draft.name && !editing ? profileGreeting(draft, state.lang) + " " : ""}${words.fields[step][1]}`;
-  say(prompt, state.lang, () => listenForProfileAnswer(flow, step));
+  if (audioReady && (step === "language" || (step === "saved" && draft.name))) welcomePending = false;
+  say(prompt);
 }
 
 function showProfileStep(step) {
@@ -606,17 +643,14 @@ function showProfileStep(step) {
 
 function retryProfile(key) {
   const flow = profileFlow;
-  const step = flow.step;
   flow.retries = (flow.retries || 0) + 1;
-  showError(key);
-  say(t(state.error), state.lang, () => {
-    if (flow.retries < 3) listenForProfileAnswer(flow, step);
-  });
+  if (flow.retries >= 3) pauseVoice();
+  showError(key, true);
 }
 
 async function openFarmProfile(trigger) {
   if (state.busy) return;
-  const flow = {step: "loading", draft: emptyProfile(state.lang), revision: 0, editing: false, auto: true};
+  const flow = {step: "loading", draft: emptyProfile(state.lang), revision: 0, editing: false};
   profileFlow = flow;
   openModal("profile", trigger);
   try {
@@ -705,13 +739,14 @@ async function profileAnswer(text, alternatives) {
   if (state.busy) return;
   const voiceCommand = command(text);
   if (voiceCommand === "back") return closeModal();
-  if (voiceCommand === "stop") {
-    flow.auto = false;
-    speech.halt();
-    return;
-  }
+  if (voiceCommand === "stop") return pauseVoice();
   if (voiceCommand === "repeat") return speakProfile();
   const step = flow.step;
+  if (step === "saved") {
+    if (voiceCommand === "language") return editProfileField("language");
+    closeModal();
+    return handleVoice(text);
+  }
   if (step === "language") {
     const code = spokenLanguage(text, alternatives);
     if (code) chooseProfileLanguage(code);
@@ -742,16 +777,10 @@ async function profileAnswer(text, alternatives) {
 }
 
 async function record(languagePicker = false) {
-  if (state.recording) {
-    speech.finish();
-    return;
-  }
-  if (state.busy || state.preparing) return;
+  if (!voiceTarget()) return;
   const farm = state.modal === "profile";
   const automatic = !farm && !farmTool && state.automatic;
   resetFeedback();
-  speech.halt();
-  speech.unlock();
   const entry = language(automatic && !languagePicker ? conversationLanguage() : state.lang);
   const chosen = recognitionProvider(languagePicker);
   const mode = automatic || languagePicker ? "auto" : state.lang;
@@ -774,6 +803,8 @@ async function record(languagePicker = false) {
     state.preparing = false;
     state.interim = result.text || "";
     updateStatus();
+    if (!result.text) return retryQuietTurn();
+    quietTurns = 0;
     if (farm) {
       await profileAnswer(state.interim, result.alternatives);
       return;
@@ -787,26 +818,35 @@ async function record(languagePicker = false) {
     if (mode === "auto" && result.language && !supported.has(result.language)) {
       return showError("unavailableLang", true);
     }
-    if (!result.text) return showError("noSpeech", true);
-    if (await runCommand(command(result.text), result.text)) return;
-    if (farmTool) return farmToolTurn(result.text);
-    if (state.view === "history") {
-      state.view = "ask";
-      render();
-    }
-    await submit(result.text, voiceTopics[state.view], supported.has(result.language) ? result.language : undefined);
+    await handleVoice(result.text, supported.has(result.language) ? result.language : undefined);
   } catch (error) {
     if (token !== gesture) return;
     state.busy = null;
     state.recording = false;
     state.preparing = false;
-    if (error.name !== "AbortError" && error.message !== "cancelled") {
-      if (error.message === "noSpeech" && farm) retryProfile(languagePicker ? "unsupported" : "noSpeech");
-      else if (error.message === "noSpeech" && languagePicker) showError("unsupported", true);
-      else showError(error.message, true);
-    }
-    updateStatus();
+    if (error.message === "noSpeech") return retryQuietTurn();
+    pauseVoice();
+    if (error.name !== "AbortError" && error.message !== "cancelled") showError(error.message, true);
   }
+}
+
+function spokenTool(text) {
+  const key = value => voiceCommandPhrase(value.replaceAll("&", " and "));
+  const name = key(text).replace(/^(open|go to|show)\s+/u, "").replace(/\s+(తెరవండి|తెరువు|खोलिए|खोलें|खोलो)$/u, "");
+  const views = [...voiceTools, ...farmTools, "home", "profile", "history", "care", "soil", "nearby"];
+  return views.find(view => Object.keys(copy).some(lang => {
+    const label = view === "home" ? copy[lang].home : tools(lang)[view];
+    return label && key(label) === name;
+  }));
+}
+
+async function handleVoice(text, speechLanguage) {
+  if (await runCommand(command(text), text)) return;
+  const view = spokenTool(text);
+  if (view) return openTool(view);
+  if (farmTool) return farmToolTurn(text);
+  if (!voiceTools.has(state.view)) home({view: "ask"});
+  await submit(text, voiceTopics[state.view], speechLanguage);
 }
 
 async function ensureConversation() {
@@ -825,12 +865,16 @@ async function transact(update, busy) {
   try {
     const id = await ensureConversation();
     state.chat = await update(id);
-    if (!voiceTools.has(state.view)) state.view = "ask";
+    if (!voiceTools.has(state.view)) {
+      state.view = "ask";
+      activeVoiceTool = "ask";
+      farmTool = null;
+    }
     state.draft = "";
     const last = state.chat.messages.at(-1);
     if (last) state.replyLanguage = last.language;
     render();
-    if (last && (!session || session === handsFree)) sayResponse(last.text, last.language);
+    if (last && (!session || session === handsFree)) say(last.text, last.language);
     document.querySelector(".messages > li:last-child")?.scrollIntoView({block: "nearest"});
   } catch (error) {
     showError(error.message, true);
@@ -906,7 +950,7 @@ async function farmToolJob(operation) {
     state.busy = null;
     if (farmTool === tool) {
       render();
-      if (reply && (!session || handsFree === session)) sayResponse(reply);
+      if (reply && (!session || handsFree === session)) say(reply);
     }
   }
 }
@@ -962,7 +1006,7 @@ function selectPlanMonth(index, aloud = false) {
   farmTool.month = index;
   if (aloud) {
     const model = {...farmTool.result, focus: index, action: null, requested_crops: []};
-    return sayResponse(planReply(model, state.lang, cropName));
+    return say(planReply(model, state.lang, cropName));
   }
   root.querySelector(".farm-calendar").outerHTML = planPanel(farmTool.result, index, state.lang, cropName, escape);
   root.querySelector(`[data-action="plan-month"][data-index="${index}"]`)?.focus();
@@ -974,7 +1018,6 @@ function upload(file) {
   const turn = uid();
   closeModal();
   if (file.size > (kind === "video" ? 20_000_000 : 8_000_000)) return showError("large", true);
-  speech.unlock();
   const query = new URLSearchParams({language: conversationLanguage(), kind, turn});
   return transact(id => api(`/api/conversations/${id}/media?${query}`, {
     method: "POST", body: file,
@@ -983,30 +1026,37 @@ function upload(file) {
 
 async function showHistory() {
   if (state.busy) return;
-  handsFree = null;
   cancelListen();
   speech.halt();
   resetFeedback();
+  state.busy = "thinking";
+  updateStatus();
   try {
     state.previous = await api("/api/conversations");
     farmTool = null;
+    state.typing = false;
     state.view = "history";
     render();
     window.scrollTo(0, 0);
-  } catch (error) { showError(error.message); }
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    state.busy = null;
+    updateStatus();
+  }
 }
 
 function home({clear = false, view = "home", scope} = {}) {
   if (state.busy) return;
-  handsFree = null;
   cancelListen();
   speech.halt();
   resetFeedback();
+  quietTurns = 0;
+  state.typing = false;
   if (clear) {
     state.chat = null;
     state.replyLanguage = null;
     state.draft = "";
-    state.typing = false;
     lastSpoken = null;
   }
   state.view = view;
@@ -1017,12 +1067,19 @@ function home({clear = false, view = "home", scope} = {}) {
   window.scrollTo(0, 0);
 }
 
+function openTool(view, trigger) {
+  if (view === "profile") return openFarmProfile(trigger);
+  if (view === "history") return showHistory();
+  home({view, clear: farmTools.has(view) || (view !== activeVoiceTool && voiceTools.has(view))});
+}
+
 async function openConversation(id) {
   if (state.busy) return;
-  handsFree = null;
   speech.halt();
   cancelListen();
   resetFeedback();
+  state.busy = "thinking";
+  updateStatus();
   try {
     state.chat = await api(`/api/conversations/${id}`);
     farmTool = null;
@@ -1034,13 +1091,19 @@ async function openConversation(id) {
     state.typing = false;
     render();
     document.querySelector(".conversation")?.scrollIntoView({block: "nearest"});
-  } catch (error) { showError(error.message); }
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    state.busy = null;
+    updateStatus();
+  }
 }
 
 async function runCommand(action, text = "") {
   if (!action) return false;
   if (action === "newChat") {
     home({clear: true, view: voiceTools.has(state.view) || farmTool ? state.view : "ask"});
+    if (audioReady) welcomePending = false;
     say(t("greeting"));
   } else if (action === "language") {
     const requested = spokenLanguage(text);
@@ -1048,10 +1111,10 @@ async function runCommand(action, text = "") {
     else openModal("language");
   } else if (action === "repeat") {
     const answer = state.chat?.messages.findLast(item => item.role === "assistant");
-    if (farmTool?.reply) sayResponse(farmTool.reply);
-    else if (answer && !farmTool) sayResponse(answer.text, answer.language);
-    else if (lastSpoken) sayResponse(lastSpoken.text, lastSpoken.lang);
-    else sayResponse(t("greeting"));
+    if (farmTool?.reply) say(farmTool.reply);
+    else if (answer && !farmTool) say(answer.text, answer.language);
+    else if (lastSpoken) say(lastSpoken.text, lastSpoken.lang);
+    else say(t("greeting"));
   } else if (action === "stop") {
     pauseVoice();
   } else if (action === "back") {
@@ -1065,13 +1128,16 @@ async function runCommand(action, text = "") {
     await showHistory();
   } else if (action === "another") {
     if (!voiceTools.has(state.view) && !farmTool) home({view: "ask"});
-    await record();
+    scheduleVoice();
   }
   return true;
 }
 
 async function deleteConversation(id) {
-  if (state.busy || !window.confirm(t("confirmDelete"))) return;
+  if (state.busy) return;
+  cancelListen();
+  speech.halt();
+  if (!window.confirm(t("confirmDelete"))) return;
   try {
     const response = await fetch(`/api/conversations/${id}`, {method: "DELETE"});
     if (!response.ok) throw new Error("error");
@@ -1091,38 +1157,22 @@ root.addEventListener("click", event => {
   if (!target) return;
   event.preventDefault();
   const {action, code, index, id, field} = target.dataset;
+  if (action === "voice-toggle") return handsFree && audioReady && !voiceIdle ? pauseVoice() : resumeVoice();
+  if (action === "quick-ask" && !audioReady) return resumeVoice();
+  unlockVoice();
   if (action === "theme") return applyTheme(theme === "dark" ? "light" : "dark", true);
-  speech.unlock();
   if (action === "home") home();
-  else if (action === "quick-ask") {
-    if (state.busy) return;
-    home({view: "ask", clear: activeVoiceTool !== "ask"});
-    toggleHandsFree();
-  }
-  else if (action === "voice-guide") say(tools(state.lang).guide);
+  else if (action === "quick-ask") openTool("ask");
   else if (action === "home-plan-read" && homePlan) say(planReply(homePlan, state.lang, cropName));
-  else if (action === "tool") {
-    const view = target.dataset.view;
-    if (view === "history") void showHistory();
-    else {
-      if (state.busy) return;
-      home({view, clear: farmTools.has(view) || (view !== activeVoiceTool && voiceTools.has(view))});
-      if (view === "doctor" && savedProfile?.name) say(`${profileGreeting(savedProfile, state.lang)} ${t("ready")}`);
-    }
-  }
+  else if (action === "tool") void openTool(target.dataset.view);
   else if (action === "profile") void openFarmProfile(target);
   else if (action === "profile-language") chooseProfileLanguage(code);
-  else if (action === "profile-mic") {
-    profileFlow.auto = true;
-    void record(profileFlow.step === "language");
-  }
   else if (action === "profile-skip") skipProfileField();
   else if (action === "profile-edit") editProfileField(field);
   else if (action === "profile-save") void saveProfile();
   else if (action === "profile-read") say(spokenProfileText(profileFlow.draft, state.lang, language(profileFlow.draft.language)[1]));
   else if (action === "open") openConversation(id);
   else if (action === "delete") void deleteConversation(id);
-  else if (action === "handsfree") toggleHandsFree();
   else if (action === "tool-retry") void loadFarmTool(farmTool, farmTool.result?.scope);
   else if (action === "plan-month") selectPlanMonth(Number(index));
   else if (action === "plan-read") selectPlanMonth(farmTool.month, true);
@@ -1133,19 +1183,22 @@ root.addEventListener("click", event => {
     home({view: "weather", clear: true});
     void submit(district, "weather", state.lang);
   }
-  else if (action === "records-read") sayResponse(recordsReply(farmTool.result, state.lang, cropName));
+  else if (action === "records-read") say(recordsReply(farmTool.result, state.lang, cropName));
   else if (action === "record-filter") void farmToolJob(async tool => {
     tool.result = await recordsRequest({crop: target.dataset.crop, field: target.dataset.field});
     return recordsReply(tool.result, state.lang, cropName);
   });
   else if (action === "record-save") void saveRecord();
   else if (action === "record-cancel") void cancelRecord();
-  else if (action === "record-remove" && !state.busy && window.confirm(t("removeRecord"))) void farmToolJob(async tool => {
-    await api(`/api/farm-records/${encodeURIComponent(id)}`, {method: "DELETE"});
-    tool.result = await recordsRequest(tool.result?.scope);
-    return t("deletedRecord");
-  });
-  else if (action === "mic" || action === "language-mic") record(action === "language-mic");
+  else if (action === "record-remove" && !state.busy) {
+    cancelListen();
+    speech.halt();
+    if (window.confirm(t("removeRecord"))) void farmToolJob(async tool => {
+      await api(`/api/farm-records/${encodeURIComponent(id)}`, {method: "DELETE"});
+      tool.result = await recordsRequest(tool.result?.scope);
+      return t("deletedRecord");
+    });
+  }
   else if (action === "close") closeModal();
   else if (action === "language" || action === "camera" || action === "help") openModal(action, target);
   else if (action === "set-language") selectLanguage(code);
@@ -1156,15 +1209,16 @@ root.addEventListener("click", event => {
     document.getElementById("pick-file")?.click();
   }
   else if (action === "type") {
-    if (!state.typing && handsFree) pauseVoice();
     state.typing = !state.typing;
+    if (state.typing) cancelListen();
     const form = document.querySelector("#text-form");
     form.hidden = !state.typing;
     target.setAttribute("aria-expanded", String(state.typing));
     if (state.typing) form.querySelector("textarea").focus();
+    updateStatus();
   } else if (action === "replay") {
     const message = state.chat.messages[Number(index)];
-    sayResponse(message.text, message.language);
+    say(message.text, message.language);
   } else if (action === "open-photo") openPhotoCamera(target);
   else if (action === "snap-photo") capturePhoto(target);
   else if (["capture-image", "capture-video", "pick-file"].includes(action)) {
@@ -1182,7 +1236,6 @@ root.addEventListener("submit", async event => {
     event.preventDefault();
     if (state.busy) return;
     const text = event.target.elements.answer.value.trim();
-    profileFlow.auto = false;
     cancelListen();
     speech.halt();
     await profileAnswer(text);
@@ -1190,7 +1243,7 @@ root.addEventListener("submit", async event => {
   }
   if (event.target.id !== "text-form") return;
   event.preventDefault();
-  speech.unlock();
+  unlockVoice();
   const text = state.draft.trim();
   if (!text || state.busy) return;
   if (await runCommand(command(text), text)) return;
@@ -1199,13 +1252,18 @@ root.addEventListener("submit", async event => {
 });
 
 root.addEventListener("toggle", event => {
-  if (event.target.id === "profile-typing" && event.target.open && event.target.isConnected) {
-    profileFlow.auto = false;
+  if (event.target.id !== "profile-typing" || !event.target.isConnected) return;
+  if (event.target.open) cancelListen();
+  updateStatus();
+}, true);
+
+root.addEventListener("focusin", () => {
+  if (editingText() && (state.recording || state.preparing)) {
     cancelListen();
-    speech.halt();
     updateStatus();
   }
-}, true);
+});
+root.addEventListener("focusout", () => setTimeout(scheduleVoice, 0));
 
 root.addEventListener("change", event => {
   const setting = event.target.dataset.setting;
@@ -1224,38 +1282,58 @@ root.addEventListener("change", event => {
   }
 });
 
-window.addEventListener("pagehide", () => {
+function suspendVoice() {
   camera.close();
-  pauseVoice();
+  clearTimeout(voiceTimer);
+  voiceTimer = null;
+  cancelListen();
+  speech.halt();
+  updateStatus();
+}
+
+window.addEventListener("pagehide", suspendVoice);
+window.addEventListener("pageshow", () => updateStatus());
+
+window.addEventListener("kisan:speech-ready", () => {
+  if (audioReady && state.error === "voiceUnavailable") {
+    handsFree ??= {};
+    resetFeedback();
+  }
+  updateStatus();
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) return;
-  if (profileFlow) profileFlow.auto = false;
-  pauseVoice();
+  if (document.hidden) {
+    if (!speech.nativeDialog) suspendVoice();
+  } else updateStatus();
 });
 
 const configResults = await Promise.allSettled([api("/api/languages"), api("/api/config")]);
 if (configResults[0].status === "fulfilled") languages = configResults[0].value;
 if (configResults[1].status === "fulfilled") {
   adviceMode = configResults[1].value.mode;
-  speech = new Speech(configResults[1].value.speech, speaking, showError);
+  speechPreference = configResults[1].value.speech_preference;
+  speech = new Speech(configResults[1].value.speech, speaking, playbackFailed);
 }
-const providers = speech.choices();
-state.provider = [state.provider, configResults[1].value?.speech_preference, providers[0]]
-  .find(provider => providers.includes(provider));
 render();
 if (configResults[1].status === "fulfilled") {
-  void api("/api/farm-profile").then(({profile}) => {
+  const profileRequest = new AbortController();
+  const profileTimeout = setTimeout(() => profileRequest.abort(), 2500);
+  try {
+    const {profile} = await api("/api/farm-profile", {signal: profileRequest.signal});
     savedProfile = profile;
-    if (profile && !local.get("km-language") && !state.modal && state.view === "home") {
+    if (profile && !local.get("km-language") && !state.modal && !editingText()) {
       applyLanguage(profile.language);
       render();
     }
-    if (state.view === "home") return api("/api/farm-plan").then(plan => {
+  } catch { /* Start with the last language stored on this device. */ }
+  finally { clearTimeout(profileTimeout); }
+  if (state.view === "home") void api("/api/farm-plan").then(plan => {
       if (state.view !== "home" || homePlan) return;
       homePlan = plan;
       if (plan.months[0]?.tasks.length && !state.modal && !state.speaking) render();
-    });
   }).catch(() => {});
 }
+voiceReady = true;
+audioReady = speech.prepare() || audioReady;
+updateStatus();

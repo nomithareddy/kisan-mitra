@@ -11,7 +11,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -43,14 +45,15 @@ public final class MainActivity extends Activity {
     private static final Uri HOSTED_ORIGIN = Uri.parse("https://kisan-mitra-928c.onrender.com");
     private static final int PICK_FILE = 31;
     private static final int WEB_PERMISSIONS = 32;
-    private static final int RECOGNIZE = 33;
     private static final int NATIVE_CAPTURE = 34;
     private static final int WEB_LOCATION = 35;
+    private static final int SPEECH_PERMISSION = 36;
     private WebView web;
     private Uri origin;
     private WebMessagePort channel;
     private boolean channelReady;
-    private boolean speechActive;
+    private SpeechRecognizer recognizer;
+    private String pendingSpeechLocale;
     private ValueCallback<Uri[]> picker;
     private WebChromeClient.FileChooserParams pendingChooser;
     private PermissionRequest pendingPermission;
@@ -308,11 +311,17 @@ public final class MainActivity extends Activity {
             if (web.getUrl() != null && sameOrigin(Uri.parse(web.getUrl()))) grantApproved(request);
             else request.deny();
         }
+        if (code == SPEECH_PERMISSION && pendingSpeechLocale != null) {
+            String locale = pendingSpeechLocale;
+            pendingSpeechLocale = null;
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startSpeech(locale);
+            } else sendSpeech(null, "permission");
+        }
     }
 
     private void offerSpeech() {
-        Intent recognizer = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        if (recognizer.resolveActivity(getPackageManager()) == null) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
         closeChannel();
         WebMessagePort[] messaging = web.createWebMessageChannel();
         channel = messaging[0];
@@ -330,22 +339,82 @@ public final class MainActivity extends Activity {
             channelReady = true;
             return;
         }
-        if (!channelReady || speechActive || !("te-IN".equals(raw) || "hi-IN".equals(raw) || "en-IN".equals(raw))) return;
+        if (!channelReady) return;
+        if ("capabilities".equals(raw)) {
+            postSpeech("{\"inline\":true}");
+        } else if ("cancel".equals(raw)) {
+            pendingSpeechLocale = null;
+            releaseRecognizer();
+        } else if (recognizer == null && pendingSpeechLocale == null
+                && ("te-IN".equals(raw) || "hi-IN".equals(raw) || "en-IN".equals(raw))) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startSpeech(raw);
+            } else {
+                pendingSpeechLocale = raw;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, SPEECH_PERMISSION);
+            }
+        }
+    }
+
+    private void startSpeech(String locale) {
+        if (!channelReady || isFinishing() || web.getUrl() == null || !sameOrigin(Uri.parse(web.getUrl()))) return;
         Intent prompt = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, raw)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4);
         try {
-            speechActive = true;
-            startActivityForResult(prompt, RECOGNIZE);
-        } catch (ActivityNotFoundException | SecurityException error) {
-            speechActive = false;
+            SpeechRecognizer current = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer = current;
+            current.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    if (recognizer == current) postSpeech("{\"listening\":true}");
+                }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float rms) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onPartialResults(Bundle results) { }
+                @Override public void onEvent(int event, Bundle params) { }
+
+                @Override public void onResults(Bundle results) {
+                    if (recognizer != current) return;
+                    ArrayList<String> words = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    releaseRecognizer();
+                    sendSpeech(words, words == null || words.isEmpty() ? "noSpeech" : null);
+                }
+
+                @Override public void onError(int error) {
+                    if (recognizer != current) return;
+                    releaseRecognizer();
+                    String reason;
+                    switch (error) {
+                        case SpeechRecognizer.ERROR_NO_MATCH:
+                        case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                            reason = "noSpeech";
+                            break;
+                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                            reason = "permission";
+                            break;
+                        default:
+                            reason = "voiceUnavailable";
+                    }
+                    sendSpeech(null, reason);
+                }
+            });
+            current.startListening(prompt);
+        } catch (IllegalStateException | SecurityException error) {
+            releaseRecognizer();
             sendSpeech(null, "voiceUnavailable");
         }
     }
 
+    private void releaseRecognizer() {
+        SpeechRecognizer current = recognizer;
+        recognizer = null;
+        if (current != null) current.destroy();
+    }
+
     private void sendSpeech(ArrayList<String> words, String error) {
-        if (channel == null || !channelReady) return;
         try {
             String text = words == null || words.isEmpty() ? "" : words.get(0);
             JSONObject result = new JSONObject().put("text", text);
@@ -353,13 +422,24 @@ public final class MainActivity extends Activity {
                 result.put("alternatives", new JSONArray(words.subList(1, Math.min(words.size(), 4))));
             }
             if (error != null) result.put("error", error);
-            channel.postMessage(new WebMessage(result.toString()));
-        } catch (JSONException | IllegalStateException ignored) {
+            postSpeech(result.toString());
+        } catch (JSONException ignored) {
+            postSpeech("{\"error\":\"voiceUnavailable\"}");
+        }
+    }
+
+    private void postSpeech(String message) {
+        if (channel == null || !channelReady) return;
+        try {
+            channel.postMessage(new WebMessage(message));
+        } catch (IllegalStateException ignored) {
             closeChannel();
         }
     }
 
     private void closeChannel() {
+        pendingSpeechLocale = null;
+        releaseRecognizer();
         if (channel != null) channel.close();
         channel = null;
         channelReady = false;
@@ -378,13 +458,12 @@ public final class MainActivity extends Activity {
             }
             picker.onReceiveValue(result);
             picker = null;
-        } else if (code == RECOGNIZE) {
-            speechActive = false;
-            ArrayList<String> words = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (status != RESULT_OK) sendSpeech(null, "cancelled");
-            else if (words != null && !words.isEmpty()) sendSpeech(words, null);
-            else sendSpeech(null, "noSpeech");
         }
+    }
+
+    @Override protected void onPause() {
+        releaseRecognizer();
+        super.onPause();
     }
 
     @Override protected void onDestroy() {

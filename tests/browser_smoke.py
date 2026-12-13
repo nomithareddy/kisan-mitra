@@ -14,13 +14,16 @@ MIC_FIXTURES = """
   let count = 0;
   Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
     value: async () => {
-      const fixture = window.testSpeech[count];
-      if (!fixture) throw new Error("No test microphone fixture");
       const context = new AudioContext();
       await context.resume();
+      const dest = context.createMediaStreamDestination();
+      const fixture = window.testSpeech[count];
+      if (!fixture) {
+        setTimeout(() => context.close(), 14_000);
+        return dest.stream;
+      }
       const input = Uint8Array.from(atob(fixture), char => char.charCodeAt(0));
       const buffer = await context.decodeAudioData(input.buffer);
-      const dest = context.createMediaStreamDestination();
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(dest);
@@ -52,19 +55,13 @@ def run(directory):
             page.add_init_script("window.testSpeech = " + json.dumps(fixtures) + ";\n" + MIC_FIXTURES)
             page.add_init_script(f"localStorage.setItem('km-language', {json.dumps(language)});")
             page.goto(BASE)
+            turns = []
+            page.on("response", lambda response: turns.append(response) if "/api/speech/transcribe?" in response.url else None)
             page.locator('[data-view="doctor"]').click()
             expect(page.locator("html")).to_have_attribute("lang", language)
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-            microphone = page.locator('[data-action="mic"]:visible')
-            for n in (1, 2):
-                with page.expect_response(lambda response: "/api/speech/transcribe?" in response.url,
-                                          timeout=95_000) as transcription:
-                    microphone.click()
-                    expect(microphone).to_have_attribute("aria-pressed", "true")
-                    page.locator(f'html[data-fixture-ended="{n}"]').wait_for(state="attached", timeout=15_000)
-                assert transcription.value.ok and transcription.value.json()["text"]
-                expect(page.locator(".assistant-message")).to_have_count(n, timeout=10_000)
-                expect(page.locator("[data-stop]:visible")).to_be_visible(timeout=12_000)
+            expect(page.locator(".assistant-message")).to_have_count(2, timeout=95_000)
+            assert len(turns) == 2 and all(turn.ok and turn.json()["text"] for turn in turns)
             expect(page.locator(".assistant-message").last).to_contain_text(expected)
 
             if language == "en":

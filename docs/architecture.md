@@ -52,7 +52,7 @@ The React shell provides navigation, the weather panel, and install controls. Th
 
 ### Hands-free conversation
 
-A tap creates a voice session tied to the active tool. The server-recording path stops after a detected pause, the browser path follows the recognizer's end event, and the Android path uses the system speech activity. Playback completes before the app opens the microphone for the next turn. The pause control, a spoken stop command, a dialog, navigation, or a hidden page ends the session. Silence and recognition failures stop the loop and show a recovery message. [Voice controller](../web/main.js) · [Speech providers](../web/speech.js)
+The web controller starts a foreground voice session and greets the farmer in the saved or device language. A browser can require one gesture to unlock playback. The session follows the farmer from home to each tool. The server recorder uses silence to end a turn, the browser follows the recognizer’s end event, and the APK uses Android’s inline `SpeechRecognizer` behind an origin-scoped message channel. Playback completes before the microphone reopens. Media selection, text entry and hidden pages suspend recording. Repeated silence stops idle recording, and the voice control or a spoken stop command ends the session. [Voice controller](../web/main.js) · [Speech providers](../web/speech.js) · [Android bridge](../android/src/in/kisanmitra/app/MainActivity.java)
 
 ### My Farm and Money & Records
 

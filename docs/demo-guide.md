@@ -14,7 +14,7 @@
 3. Open a fresh Chrome profile or private window for the walkthrough. Populate a sample Farm Profile with a two-acre farm, rice, a half-acre mango block, and coconut trees along the boundaries. Choose the language you'll speak in.
 4. In **My Farm**, say “I farm in Guntur and have canal water.” Confirm the calendar has 12 months. In **Money & Records**, say “I sold rice for 8500 rupees,” verify the readback, and say “save.” That is the only starting transaction for the walkthrough.
 5. Keep one clear crop photo and one short MP4 ready. In Crop Doctor, use **Show your crop** for the photo or **Add a crop video** for video. Check that the attachment appears and the reply describes visible evidence cautiously. Use a video up to 30 seconds and 20 MB. Photos are capped at 8 MB.
-6. Rehearse one full turn before going live. **Hands-free** opens the microphone after a spoken reply. Wait for the listening indicator before speaking. If a word is missed, repeat the relevant crop, symptom, or amount once. **Pause voice** stops the session. When the microphone is available, **Tap to speak** also works for a single turn.
+6. Reopen the home screen and listen for the greeting in the saved language. Tap **Ask Mitra** once if the browser asks for a gesture, then approve microphone access if prompted. Wait for the listening indicator before speaking. The microphone reopens after each reply. If a word is missed, repeat the relevant crop, symptom, or amount. Use the top-bar voice control to pause when needed.
 
 ## Mentor round · four minutes
 
@@ -22,8 +22,8 @@ Use the running app and the sample profile above. The event gives you two to thr
 
 | Time | Action |
 | --- | --- |
-| 0:00–0:20 | Show the home screen and the saved Farm Profile with Telugu selected. Explain why the farmer uses voice while working. |
-| 0:20–1:25 | Open Crop Doctor and tap **Hands-free** once. Ask about rice leaves and answer the spoken follow-up. Show a photo or short video and let the app read its guidance. |
+| 0:00–0:20 | Open the home screen and let the app greet the farmer in Telugu. Explain why the farmer uses voice while working. |
+| 0:20–1:25 | Say “పంట వైద్యుడు తెరవండి” or tap **Crop Doctor**. Ask about rice leaves and answer the spoken follow-up. Show a photo or short video and let the app read its guidance. |
 | 1:25–2:30 | Open **Money & Records**. Speak the rice wage below, listen to the readback, confirm it and ask for the balance. With the sample sale and this wage, the balance should be ₹7,300. |
 | 2:30–2:45 | Open **My Farm**. Show this month's work and the source under a harvest window. |
 | 2:45–4:00 | Take questions. Offer to let the mentor change the crop, water source or wage amount. |
@@ -84,7 +84,7 @@ For an optional recording, follow the mentor run and stop before questions. The 
 
 1. Clone the public repository into a new directory and run `docker compose up --build` without a `.env`. With another app already using port 3000, set `APP_PORT=3351 API_PORT=8351` for the smoke test. The project default remains port 3000.
 2. Open the app and check `/api/health`, `/api/farm-plan`, and `/api/farm-records`. The finale source returns HTTP 200 from all three. If the planner or records route returns 404, check the branch or deployed commit.
-3. Open your finale PowerPoint on the presentation laptop and rehearse switching to the running app.
+3. Open the [finale PowerPoint](../submission/kisan-mitra-finale-pitch.pptx) on the presentation laptop, and rehearse switching to the running app. Keep the [PDF copy](../submission/kisan-mitra-finale-pitch.pdf) for reading and sharing.
 4. Submit the verified GitHub link and PowerPoint through the event Google Form between 1:30 and 2:30 p.m. India time on 13 December. Include a hosted link only if it serves the same finale build. [Finale rules](https://claude.ai/artifact/8BXEucbGVhE4uBtXLYVBbo)
 
 ## Audience and pilot

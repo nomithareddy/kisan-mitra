@@ -25,7 +25,7 @@ window.SpeechRecognition = class {
     window.profileAlternativeCounts.push(this.maxAlternatives || 1);
     window.currentProfileMic = this;
     this.onstart();
-    if (window.profileInputs.length) setTimeout(() => {
+    if (window.profileInputs.length && document.querySelector('dialog[open] .profile-question')) setTimeout(() => {
       if (window.currentProfileMic === this) this.deliver(window.profileInputs.shift());
     }, 35);
   }
@@ -47,7 +47,8 @@ window.SpeechRecognition = class {
 
 def run():
     with sync_playwright() as engine:
-        browser = engine.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"))
+        browser = engine.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"),
+                                         args=["--autoplay-policy=document-user-activation-required"])
         context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page = context.new_page()
         errors = []
@@ -86,9 +87,8 @@ def run():
         page.locator('dialog [data-action="close"]').click()
         page.locator('[data-view="doctor"]').click()
         expect(page.locator("h1")).to_contain_text("పంట వైద్యుడు")
-        assert "నమస్కారం రవి గారూ" in page.evaluate("window.profilePlayback.at(-1).text")
-        page.evaluate("window.profileInputs = ['ఆకుల మీద మచ్చలు ఉన్నాయి']")
-        page.locator(".mic:visible").click()
+        page.wait_for_function("Boolean(window.currentProfileMic)")
+        page.evaluate("window.currentProfileMic.deliver('ఆకుల మీద మచ్చలు ఉన్నాయి')")
         reply = page.locator(".assistant-message").last
         expect(reply).to_contain_text("మామిడి")
         expect(reply).to_contain_text("కొబ్బరి")

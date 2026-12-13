@@ -42,7 +42,7 @@ The app sends each recording to FastAPI. FFmpeg converts it to 16 kHz mono WAV a
 
 ### Android APK
 
-Download and install the demo-signed build directly. [Download Kisan Mitra APK](https://raw.githubusercontent.com/nomithareddy/kisan-mitra/main/submission/kisan-mitra.apk)
+Download and install the demo-signed build directly. [Download Kisan Mitra APK](https://raw.githubusercontent.com/nomithareddy/kisan-mitra/refs/heads/codex/render-demo/submission/kisan-mitra.apk)
 
 Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_SDK_ROOT` to the SDK location if required. The APK declares a minimum Android API level of 23.
 
@@ -51,7 +51,7 @@ Build the test-signed APK using JDK 17, Android SDK Platform 36 and Build Tools 
 adb install -r android/build/kisan-mitra.apk
 ```
 
-The app opens the hosted Kisan Mitra demo automatically. Use **Server** inside the APK to switch to another installation with a trusted HTTPS certificate. The APK shares the web UI, backend, and available speech providers. Android device speech and WebView microphone access depend on device support and permission. History follows the APK's own WebView session. [Hosted demo](https://kisan-mitra-928c.onrender.com)
+The app opens the hosted Kisan Mitra demo automatically. Android 1.0.2 uses the device speech recognizer inside the app and asks for microphone access on the first use. Use **Server** inside the APK to switch to another installation with a trusted HTTPS certificate. History follows the APK's own WebView session. [Hosted demo](https://kisan-mitra-928c.onrender.com)
 
 The build writes `android/build/kisan-mitra.apk` for sideloading. For production, replace the demo signing procedure with a private release signing key. Keep signing keys outside Git.
 
@@ -67,7 +67,7 @@ Render Free idles after 15 minutes and can take about a minute to wake up. Farm 
 
 ## Demo and feature behavior
 
-The light and dark home screens group quick actions and farm services. Tap **Ask Mitra** to start a hands-free conversation, or open a tool and tap **Hands-free**. The app listens for a pause, answers aloud, and listens again after speaking. Tap **Pause voice** or say “stop listening” when the microphone is active. Opening a dialog, leaving the tool, or hiding the app pauses the session.
+Kisan Mitra greets you aloud in Telugu, Hindi or English using your saved language or a supported device language. It uses your name if you have saved a Farm Profile. If your browser waits for a gesture, tap **Ask Mitra** once or open a tool. Allow microphone access when your device asks. Speak from the home screen or any tool and listen for the reply. The microphone opens again automatically after each spoken response. Tap the top-bar voice control to pause, or say “stop listening” while the app is listening.
 
 **My Farm** builds a rolling 12-month calendar from your district, water source, and crops. It uses saved planting blocks when you ask to use your Farm Profile crops. Ask “When can I harvest mango?” or “What should I check this month?” Each calendar links to its source references, weather, and the records for each crop. The pilot covers selected crops in Guntur, Krishna, and Warangal.
 
@@ -77,7 +77,7 @@ Open **Farm Profile** to set up the farm by voice. Choose Telugu, Hindi or Engli
 
 Say the language name, for example “తెలుగు”, or say “I want Telugu”. The next profile question is spoken in the chosen language. You can tap a language at any time during this step, including while a recording is processing.
 
-See the [two-to-three-minute judge guide](docs/demo-guide.md) for realistic spoken prompts and the camera flow. From any supported conversation, say “start a new conversation,” “change language,” “repeat the answer,” “stop speaking,” “go back,” “open camera,” “show previous conversations,” or “ask another question.” Tap the microphone to interrupt spoken output. The question field supports keyboard and accessibility input, including optional [Wispr Flow dictation](https://wisprflow.ai/android) where the device offers it.
+From any supported conversation, say “start a new conversation,” “change language,” “repeat the answer,” “stop speaking,” “go back,” “open camera,” “show previous conversations,” or “ask another question.” You can also say a tool name from the home screen. Tap the voice control to interrupt spoken output. The question field supports keyboard and accessibility input, including optional Wispr Flow dictation where the device offers it. [Judge demo guide](docs/demo-guide.md) · [Wispr Flow for Android](https://wisprflow.ai/android)
 
 | Feature | Behavior |
 | --- | --- |
@@ -155,7 +155,7 @@ The main API routes are documented by [Swagger UI](http://localhost:3000/docs) a
 
 ## Verify
 
-See the [judge rehearsal](docs/demo-guide.md) and [clickable C1–C4 architecture](docs/architecture-c4.html).
+See the [finale readiness audit](docs/hackathon-readiness.md), [judge rehearsal](docs/demo-guide.md), [clickable C1–C4 architecture](docs/architecture-c4.html), and [project next steps](docs/next-steps.md). The pitch is available as [PowerPoint](submission/kisan-mitra-finale-pitch.pptx) and [PDF](submission/kisan-mitra-finale-pitch.pdf).
 
 ```sh
 python3 -m venv .venv
@@ -183,7 +183,7 @@ The Wispr regression tests exercise opt-in, actual FFmpeg conversion, the outbou
 ## Known limitations
 
 - Browser and Android speech availability varies by provider, installed voices, device locale and network. Physical-phone camera and microphone verification is still needed.
-- Hands-free turn-taking begins after a tap. Listening resumes after each spoken reply and ends after silence, a pause, or navigation. Android can show its system speech activity.
+- Browser autoplay rules can require one tap. Listening pauses while picking media, while typing, or when the app is hidden. After repeated silence, tap a tool or use the voice control to resume listening.
 - The district calendar uses month-level estimates for selected crops. Farm variety, local advice, water and weather determine field timing. Recorded balance reflects entered transactions and depends on their completeness.
 - Keyless photo and video analysis uses limited colour and text evidence. A photo alone cannot reliably establish crop type, pathogen or severity. Some formats such as HEIC require conversion. Images are capped at 8 MB. Video is capped at 20 MB and 30 seconds.
 - Weather requires network access, and location matching is approximate. The keyless price examples are illustrative. Live market rates require a key. The optional model adapters require valid credentials or a reachable Ollama server for a live test.
