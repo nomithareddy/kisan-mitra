@@ -22,6 +22,71 @@ window.webkitSpeechRecognition = undefined;
 """
 
 
+REPLY_VOICE_STUB = """
+window.SpeechSynthesisUtterance = class {
+  constructor(text) { this.text = text; }
+};
+window.speechSynthesis.getVoices = () => [{name: "Geeta", lang: "te-IN", localService: true}];
+window.speechSynthesis.speak = reply => {
+  window.testReplyVoice = [reply.voice?.name, reply.lang];
+  reply.onstart();
+  setTimeout(reply.onend, 0);
+};
+"""
+
+
+def sarvam_playback(browser):
+    """Use real MP3 playback while simulating the optional provider response."""
+    page = browser.new_page(service_workers="block")
+    sample = page.request.post(BASE + "/api/speech", data={"language": "te", "text": "నమస్కారం"})
+    assert sample.ok and sample.headers["x-speech-provider"] == "local"
+    page.add_init_script(REPLY_VOICE_STUB + """
+      localStorage.setItem('km-language', 'te');
+      window.testAudioStarts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.testAudioStarts++;
+        return start.apply(this, args);
+      };
+    """)
+
+    def configure(route):
+        original = route.fetch()
+        config = original.json()
+        config["speech"]["sarvam"] = True
+        route.fulfill(response=original, json=config)
+
+    requests = []
+
+    def cloud(route):
+        requests.append(route.request.post_data_json)
+        if len(requests) == 1:
+            route.fulfill(status=200, content_type="audio/mpeg", body=sample.body())
+        else:
+            route.fulfill(status=503, json={"error": "unavailable"})
+
+    page.route("**/api/config", configure)
+    page.route(lambda url: url.endswith("/api/speech?provider=sarvam"), cloud)
+    page.goto(BASE)
+    def listen():
+        page.locator('[data-action="language"]').click()
+        page.locator('[data-action="set-language"][data-code="te"]').click()
+    expect(page.locator("html")).to_have_attribute("lang", "te")
+    listen()
+    page.wait_for_function("window.testAudioStarts === 1")
+    assert not page.evaluate("window.testReplyVoice")
+    listen()
+    page.wait_for_function("window.testReplyVoice?.[0] === 'Geeta'")
+    page.evaluate("() => { window.speechSynthesis.speak = reply => reply.onerror(); }")
+    with page.expect_response(lambda res: res.url.endswith("/api/speech")) as local:
+        listen()
+    assert local.value.ok and local.value.headers["x-speech-provider"] == "local"
+    assert len(requests) == 3 and all(item["language"] == "te" for item in requests)
+    assert local.value.request.post_data_json == requests[-1]
+    page.wait_for_function("window.testAudioStarts === 2")
+    page.close()
+
+
 def run():
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"))
@@ -56,6 +121,7 @@ def run():
         page.goto(BASE)
         page.locator(".mic:visible").click()
         expect(page.get_by_role("alert")).to_contain_text("Microphone speech is unavailable")
+        sarvam_playback(browser)
         browser.close()
     print("Default PWA: home, navigation, mock browser microphone, fallback, install manifest and private offline cache passed.")
 

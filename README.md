@@ -26,6 +26,14 @@ docker compose -f docker-compose.yml -f compose.speech.yml up --build
 
 The first speech build downloads about 601 MB of checksum-verified speech models and compiles whisper.cpp. This profile sends recorded audio to your own server for recognition and runs without an external speech API at runtime. If the device lacks a matching local voice, the backend supplies eSpeak NG audio.
 
+### Optional Sarvam AI reply voice
+
+Sarvam Bulbul v4 Flash speaks replies in the conversation's language. Kisan Mitra selects Pooja for Telugu and Simran for Hindi and Indian English, using their conversational voices. The PWA and Android WebView use the same playback path. [Hear Sarvam's voice samples](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices)
+
+To enable it, set `TTS_PROVIDER=sarvam` and `SARVAM_API_KEY` in the backend environment, or in a local `.env` when using Compose. Apply the settings with `docker compose up -d --build`, including `-f docker-compose.yml -f compose.speech.yml` before `up` if you use local Whisper. On a deployed service, set both values in the hosting environment. The key stays on the backend. [Environment example](.env.example) · [Sarvam REST API](https://docs.sarvam.ai/api-reference/text-to-speech/convert)
+
+With Sarvam enabled, the backend sends the text of the current spoken reply and its language to Sarvam. Playback falls back to an available device voice or eSpeak NG if synthesis fails. Set `TTS_PROVIDER=local` for an entirely keyless playback rehearsal. To check the integration, inspect `/api/config` for `speech.sarvam` and the browser's speech request for `X-Speech-Provider: sarvam` on a successful response. [Sarvam adapter](app/sarvam.py) · [Voice playback](web/speech.js)
+
 ### Android APK
 
 Download and install the demo-signed build directly. [Download Kisan Mitra APK](https://raw.githubusercontent.com/nomithareddy/kisan-mitra/main/submission/kisan-mitra.apk)
@@ -61,7 +69,21 @@ The default runs crop guidance with local rules and the bundled knowledge base. 
 
 ## Optional AI
 
-Configure an `OPENAI_API_KEY` or `GEMINI_API_KEY` in the server environment. If both are available, `AI_PROVIDER` selects one. Set `AI_PROVIDER=ollama` and `OLLAMA_BASE_URL` for a reachable Ollama server with a compatible model. `APP_MODE=demo` explicitly keeps all crop guidance local. Use the values and examples in [`.env.example`](.env.example). The frontend indicates available AI mode and labels individual responses that used a model or fell back to local guidance. Model keys stay on the backend.
+### OpenRouter with an Ollama fallback
+
+Add these settings to your local `.env`, then restart Compose with `docker compose up -d --build`. Use your existing Compose overrides when restarting, including `compose.speech.yml` if you run local Whisper. Compose keeps the key in the backend environment. [Environment example](.env.example) · [OpenRouter chat API](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion)
+
+```dotenv
+APP_MODE=auto
+AI_PROVIDER=openrouter
+OPENROUTER_API_KEY=your_optional_openrouter_api_key
+```
+
+OpenRouter uses `openai/gpt-4.1-mini` by default. Set `OPENROUTER_MODEL` to use a different model that supports image inputs and JSON output. With `AI_PROVIDER=openrouter`, a missing key, request failure, or invalid reply sends the crop assessment to Ollama. If Ollama is unavailable or its reply fails validation, Kisan Mitra uses the built-in guidance. [Default OpenRouter model](https://openrouter.ai/openai/gpt-4.1-mini)
+
+Run Ollama on a machine the backend can reach and download the default model with `ollama pull gemma3:4b`. Docker Desktop uses `http://host.docker.internal:11434` by default. Set `OLLAMA_BASE_URL` for a different reachable address, or `OLLAMA_MODEL` to use an installed vision-capable model. Setting `AI_PROVIDER=ollama` uses Ollama directly. [Ollama model](https://ollama.com/library/gemma3:4b) · [Ollama chat API](https://docs.ollama.com/api/chat)
+
+With no explicit `AI_PROVIDER`, an OpenRouter key takes precedence over Gemini and OpenAI keys. You can select `gemini` or `openai` explicitly. `APP_MODE=demo` keeps crop advice on the built-in rules. `/api/config` identifies the configured primary provider, and a model-assisted reply records the provider that answered in `assessment.provider`.
 
 When selected, a provider can receive the current crop report, selected context, and up to three reduced JPEG frames from an attached photo or video. The application keeps deterministic scheme, weather, price and storage operations outside model reasoning.
 
@@ -78,7 +100,7 @@ flowchart TD
     Gateway --> State["Conversation rules and language"]
     State --> Tools["Crop knowledge, media, weather, schemes and markets"]
     Tools --> Answer["Localized guidance and safety"]
-    Tools --> Optional["Optional Gemini, OpenAI or Ollama"]
+    Tools --> Optional["Optional OpenRouter, Ollama, Gemini or OpenAI"]
     Optional --> Answer
     Answer --> SQLite["SQLite conversation and previews"]
     Answer --> Phone

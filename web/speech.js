@@ -217,53 +217,74 @@ export class Speech {
       || matching.find(voice => voice.localService) || (!this.capabilities.synthesize && matching[0]);
   }
 
-  async speak(text, language, locale) {
+  async playServerAudio(path, text, language, controller, end) {
+    if (!this.context) throw new SpeechError("playback");
+    const response = await fetch(path, {
+      method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text, language}),
+    });
+    if (!response.ok) throw new SpeechError("playback");
+    const audio = await this.context.decodeAudioData(await response.arrayBuffer());
+    if (controller.signal.aborted) return;
+    if (this.context.state !== "running") throw new SpeechError("playback");
+    const source = this.context.createBufferSource();
+    source.buffer = audio;
+    source.connect(this.context.destination);
+    source.onended = () => end(true);
+    source.start();
+    this.node = source;
+    this.onSpeaking(true);
+  }
+
+  async speak(text, language, locale, afterPlayback) {
     this.halt();
     const controller = new AbortController();
     this.playback = controller;
-    const end = () => {
+    const end = completed => {
       if (this.playback !== controller) return;
       this.playback = null;
       this.node = null;
       this.onSpeaking(false);
+      if (completed) afterPlayback?.();
     };
+    const playLocal = async () => {
+      if (controller.signal.aborted) return;
+      try {
+        if (!this.capabilities.synthesize) throw new SpeechError("playback");
+        await this.playServerAudio("/api/speech", text, language, controller, end);
+      } catch {
+        if (!controller.signal.aborted) this.onPlaybackError("playback");
+        end(false);
+      }
+    };
+
+    if (this.capabilities.sarvam && this.context) {
+      try {
+        await this.playServerAudio("/api/speech?provider=sarvam", text, language, controller, end);
+        return;
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+    }
+
     const native = this.nativeVoice(language, locale);
-    if (native || (!this.capabilities.synthesize && window.SpeechSynthesisUtterance)) {
+    if (window.SpeechSynthesisUtterance && (native || !this.capabilities.synthesize)) {
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = locale;
+      utterance.lang = native?.lang || locale;
       if (native) utterance.voice = native;
       utterance.rate = 0.91;
       utterance.onstart = () => {
         if (this.playback === controller) this.onSpeaking(true);
       };
-      utterance.onend = end;
-      utterance.onerror = () => {
-        if (!controller.signal.aborted) this.onPlaybackError("playback");
-        end();
-      };
-      window.speechSynthesis.speak(utterance);
-      return;
+      utterance.onend = () => end(true);
+      utterance.onerror = () => void playLocal();
+      try {
+        window.speechSynthesis.speak(utterance);
+        return;
+      } catch {
+        // Some WebViews expose speech synthesis without a working engine.
+      }
     }
-    try {
-      if (!this.context || !this.capabilities.synthesize) throw new SpeechError("playback");
-      const response = await fetch("/api/speech", {
-        method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text, language}),
-      });
-      if (!response.ok) throw new SpeechError("playback");
-      const audio = await this.context.decodeAudioData(await response.arrayBuffer());
-      if (controller.signal.aborted) return;
-      if (this.context.state !== "running") throw new SpeechError("playback");
-      const source = this.context.createBufferSource();
-      source.buffer = audio;
-      source.connect(this.context.destination);
-      source.onended = end;
-      this.node = source;
-      source.start();
-      this.onSpeaking(true);
-    } catch {
-      if (!controller.signal.aborted) this.onPlaybackError("playback");
-      end();
-    }
+    await playLocal();
   }
 }

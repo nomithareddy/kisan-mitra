@@ -12,6 +12,7 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from . import sarvam
 from .language_id import SpokenLanguageDetector
 
 Image.MAX_IMAGE_PIXELS = 24_000_000
@@ -34,6 +35,7 @@ class MediaError(ValueError):
 def capabilities():
     return {
         "transcribe": bool(WHISPER and MODEL.is_file() and FFMPEG),
+        "sarvam": bool(sarvam.configured_key()),
         "synthesize": bool(ESPEAK and FFMPEG),
         "video": bool(FFMPEG and FFPROBE),
     }

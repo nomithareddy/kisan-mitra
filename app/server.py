@@ -3,6 +3,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 import json
 
@@ -13,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from . import knowledge, services
+from . import knowledge, sarvam, services
 from .advisor import advise
 from .media import LocalSpeech, MediaError, capabilities, inspect
 from .store import Store
@@ -303,11 +304,18 @@ def create_app(store=None, speech=None):
         return turn(request, identifier, data)
 
     @application.post("/api/speech")
-    def synthesize(request: Request, data: SpeechInput):
+    def synthesize(request: Request, data: SpeechInput, provider: Literal["local", "sarvam"] = "local"):
         if not data.text.strip():
             raise HTTPException(400, "invalid")
-        return Response(request.app.state.speech.synthesize(data.text, LANGUAGES[language(data.language)][3]),
-                        media_type="audio/mpeg")
+        _, _, locale, voice, *_ = LANGUAGES[language(data.language)]
+        if provider == "sarvam":
+            try:
+                audio = sarvam.synthesize(data.text, locale)
+            except sarvam.SarvamError:
+                raise HTTPException(503, "unavailable") from None
+        else:
+            audio = request.app.state.speech.synthesize(data.text, voice)
+        return Response(audio, media_type="audio/mpeg", headers={"X-Speech-Provider": provider})
 
     @application.post("/api/speech/transcribe", openapi_extra=BINARY_REQUEST)
     @application.post("/api/transcribe", include_in_schema=False)

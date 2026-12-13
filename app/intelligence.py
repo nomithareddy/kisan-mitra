@@ -3,18 +3,21 @@ import base64
 import json
 import os
 import re
-from dataclasses import dataclass
-from urllib.error import URLError
+from dataclasses import dataclass, field
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from . import content, knowledge
 from .assessment import annotate
 
 MODELS = {
+    "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "openai/gpt-4.1-mini"),
     "openai": ("https://api.openai.com/v1/chat/completions", "gpt-4.1-mini"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/models/", "gemini-2.5-flash"),
     "ollama": ("http://host.docker.internal:11434", "gemma3:4b"),
 }
+CHAT_PROVIDERS = {"openrouter", "openai"}
 LANGUAGE_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu"}
 ACTIONS = {
     "check_undersides": ("Look under several affected and healthy leaves.",
@@ -55,21 +58,22 @@ class Provider:
     name: str
     endpoint: str
     model: str
-    key: str = ""
+    key: str = field(default="", repr=False)
 
     def assess(self, details, frames):
         photos = [base64.b64encode(frame).decode("ascii") for frame in frames]
         prompt = json.dumps(details, ensure_ascii=False)
-        url, headers = self.endpoint, {"Content-Type": "application/json"}
+        url = self.endpoint
+        credentials = None
         if self.name == "gemini":
             url += f"{self.model}:generateContent"
-            headers["x-goog-api-key"] = self.key
+            credentials = ("x-goog-api-key", self.key)
             payload = {"systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
                        "contents": [{"parts": [{"text": prompt}, *[
                            {"inlineData": {"mimeType": "image/jpeg", "data": photo}} for photo in photos
                        ]]}], "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 900}}
-        elif self.name == "openai":
-            headers["Authorization"] = f"Bearer {self.key}"
+        elif self.name in CHAT_PROVIDERS:
+            credentials = ("Authorization", f"Bearer {self.key}")
             payload = {"model": self.model, "response_format": {"type": "json_object"},
                        "max_completion_tokens": 800, "messages": [
                            {"role": "system", "content": INSTRUCTIONS},
@@ -78,38 +82,62 @@ class Provider:
                                for photo in photos
                            ]]},
                        ]}
+            if self.name == "openrouter":
+                payload["provider"] = {"require_parameters": True}
         else:
             url = f"{url.rstrip('/')}/api/chat"
             payload = {"model": self.model, "stream": False, "format": "json", "options": {"num_predict": 800},
                        "messages": [{"role": "system", "content": INSTRUCTIONS},
                                     {"role": "user", "content": prompt, "images": photos}]}
-        request = Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
-        with urlopen(request, timeout=12) as response:
-            result = json.loads(response.read(250_000))
+        request = Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                          headers={"Content-Type": "application/json"})
+        if credentials:
+            request.add_unredirected_header(*credentials)
+        try:
+            with urlopen(request, timeout=12) as response:
+                result = json.loads(response.read(250_000))
+        except HTTPError as error:
+            error.close()
+            raise
+        if not isinstance(result, dict) or result.get("error"):
+            raise ValueError("crop assessment request failed")
         if self.name == "gemini":
             raw = result["candidates"][0]["content"]["parts"][0]["text"]
-        elif self.name == "openai":
-            raw = result["choices"][0]["message"]["content"]
+        elif self.name in CHAT_PROVIDERS:
+            choice = result["choices"][0]
+            if choice.get("error") or choice.get("finish_reason") in ("error", "content_filter", "length"):
+                raise ValueError("incomplete crop assessment")
+            raw = choice["message"]["content"]
         else:
             raw = result["message"]["content"]
         return json.loads(raw)
 
 
-def provider():
-    if os.getenv("APP_MODE", "").casefold() == "demo":
-        return None
-    name = (os.getenv("FARM_AI_PROVIDER") or os.getenv("AI_PROVIDER") or "").casefold()
+def providers():
+    if os.getenv("APP_MODE", "").strip().casefold() == "demo":
+        return []
+    name = (os.getenv("FARM_AI_PROVIDER", "").strip() or os.getenv("AI_PROVIDER", "").strip()).casefold()
+    ollama_endpoint = os.getenv("OLLAMA_URL", "").strip() or os.getenv("OLLAMA_BASE_URL", "").strip()
     if not name:
-        name = next((item for item in ("gemini", "openai") if os.getenv(f"{item.upper()}_API_KEY")), "")
+        name = next((item for item in ("openrouter", "gemini", "openai")
+                     if os.getenv(f"{item.upper()}_API_KEY", "").strip()), "ollama" if ollama_endpoint else "")
     if name not in MODELS:
-        return None
-    endpoint, default = MODELS[name]
-    key = os.getenv(f"{name.upper()}_API_KEY", "")
-    if not key and name != "ollama":
-        return None
-    if name == "ollama":
-        endpoint = os.getenv("OLLAMA_URL") or os.getenv("OLLAMA_BASE_URL") or endpoint
-    return Provider(name, endpoint, os.getenv(f"{name.upper()}_MODEL") or default, key)
+        return []
+
+    configured = []
+    order = ("openrouter", "ollama") if name == "openrouter" else (name,)
+    for candidate in order:
+        endpoint, default = MODELS[candidate]
+        model = os.getenv(f"{candidate.upper()}_MODEL", "").strip() or default
+        if candidate == "ollama":
+            configured.append(Provider(candidate, ollama_endpoint or endpoint, model))
+        elif key := os.getenv(f"{candidate.upper()}_API_KEY", "").strip():
+            configured.append(Provider(candidate, endpoint, model, key))
+    return configured
+
+
+def provider():
+    return next(iter(providers()), None)
 
 
 def list_of_strings(value):
@@ -119,12 +147,12 @@ def list_of_strings(value):
 
 
 def complete(answer, context, original, language, frames):
-    selected = provider()
+    candidates = providers()
     result = {**answer, "mode": "demo"}
     assessment = annotate(result, context, language) if context.get("intent") == "crop" else None
     if assessment:
         result["assessment"] = assessment
-    if not selected or answer["kind"] == "followup" or context.get("intent") != "crop":
+    if not candidates or answer["kind"] == "followup" or context.get("intent") != "crop":
         return result
     details = {
         "language": LANGUAGE_NAMES[language], "report": original,
@@ -133,21 +161,23 @@ def complete(answer, context, original, language, frames):
                                 "recent_rainfall", "irrigation_frequency", "fertilization", "pesticide") if key in context},
         "reference": knowledge.CROPS.get(context.get("crop")),
     }
-    try:
-        extra = selected.assess(details, frames)
-        observations = extra["observations"].strip()[:400]
-        action_ids = list_of_strings(extra["action_ids"])
-        possibilities = list_of_strings(extra["possibilities"])
-        index = content.LANGS.index(language)
-        suggestions = [ACTIONS[key][index] for key in dict.fromkeys(action_ids) if key in ACTIONS]
-        if not observations or not suggestions or any(DOSE_OR_CERTAINTY.search(text) for text in [observations, *possibilities]):
-            raise ValueError("invalid crop guidance")
-    except (URLError, OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
-        return {**result, "mode": "fallback"}
-    safety = content.say("visual_safety" if frames else "general_safety", language)
-    return {**result, "mode": "ai",
-            "text": result["text"] + "\n\n" + content.say("ai_observation", language, observation=observations)
-            + " " + " ".join(suggestions),
-            "assessment": {**result.get("assessment", {}), "scope": "provider-assisted", "provider": selected.name,
-                           "confidence": "limited", "severity": None, "observations": [observations],
-                           "possibilities": possibilities, "next_steps": suggestions, "safety": safety}}
+    index = content.LANGS.index(language)
+    for selected in candidates:
+        try:
+            extra = selected.assess(details, frames)
+            observations = extra["observations"].strip()[:400]
+            action_ids = list_of_strings(extra["action_ids"])
+            possibilities = list_of_strings(extra["possibilities"])
+            suggestions = [ACTIONS[key][index] for key in dict.fromkeys(action_ids) if key in ACTIONS]
+            if not observations or not suggestions or any(DOSE_OR_CERTAINTY.search(text) for text in [observations, *possibilities]):
+                continue
+        except (OSError, HTTPException, ValueError, TypeError, AttributeError, KeyError, IndexError):
+            continue
+        safety = content.say("visual_safety" if frames else "general_safety", language)
+        return {**result, "mode": "ai",
+                "text": result["text"] + "\n\n" + content.say("ai_observation", language, observation=observations)
+                + " " + " ".join(suggestions),
+                "assessment": {**result.get("assessment", {}), "scope": "provider-assisted", "provider": selected.name,
+                               "confidence": "limited", "severity": None, "observations": [observations],
+                               "possibilities": possibilities, "next_steps": suggestions, "safety": safety}}
+    return {**result, "mode": "fallback"}
