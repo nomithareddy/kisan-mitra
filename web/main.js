@@ -141,7 +141,7 @@ function header() {
 function typing() {
   return `<form id="text-form" class="type-form" ${state.typing ? "" : "hidden"}>
     <label class="sr-only" for="question">${escape(t("type"))}</label>
-    <textarea id="question" name="question" maxlength="1600" placeholder="${escape(t("placeholder"))}" aria-describedby="dictate">${escape(state.draft)}</textarea>
+    <textarea id="question" name="question" maxlength="1600" placeholder="${escape(t({market: "placeholderMarket", weather: "placeholderWeather"}[state.view] || "placeholder"))}" aria-describedby="dictate">${escape(state.draft)}</textarea>
     <div class="type-footer"><p id="dictate">${escape(t("dictate"))}</p>
       <button type="submit" class="primary" data-submit>${icon("send",17)} ${escape(t("send"))}</button>
     </div>
@@ -361,7 +361,7 @@ function pageContent() {
 function render() {
   camera.close();
   document.documentElement.lang = state.lang;
-  const footer = voiceTools.has(state.view) ? `<footer><span>${escape(t(adviceMode === "ai" ? "aiMode" : "demoMode"))}</span></footer>` : "";
+  const footer = voiceTools.has(state.view) ? `<footer class="mode-note"><span>${escape(t(adviceMode === "ai" ? "aiMode" : "demoMode"))}</span></footer>` : "";
   root.innerHTML = `${header()}<main class="wrap main">
     ${pageContent()}${footer}</main>
     <dialog aria-labelledby="dialog-title"></dialog>
@@ -1249,6 +1249,15 @@ root.addEventListener("submit", async event => {
   if (await runCommand(command(text), text)) return;
   if (farmTool) await farmToolTurn(text);
   else await submit(text, voiceTopics[state.view]);
+  // Keep the keyboard on the question box so a typed demo can continue.
+  if (state.typing) document.querySelector("#question")?.focus({preventScroll: true});
+});
+
+root.addEventListener("keydown", event => {
+  // Enter sends; Shift+Enter adds a line. Skip while an IME is composing Telugu or Hindi text.
+  if (event.target.id !== "question" || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  event.target.form?.requestSubmit();
 });
 
 root.addEventListener("toggle", event => {

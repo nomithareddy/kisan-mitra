@@ -45,7 +45,7 @@ def synthesize(text, locale):
                       method="POST", headers={"Content-Type": "application/json"})
     request.add_unredirected_header("api-subscription-key", key)
     try:
-        with urlopen(request, timeout=6) as response:
+        with urlopen(request, timeout=15) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             raise SarvamError

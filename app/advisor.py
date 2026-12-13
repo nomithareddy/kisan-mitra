@@ -28,7 +28,7 @@ SYMPTOMS = {
     "pest": ("pest|pests|insect|insects|holes|worms|caterpillar|whiteflies|aphids|keede|purugulu", "పురుగు|పురుగ|తెల్లదోమ|రంధ్ర", "कीड़|कीट|इल्ली|सफेद मक्खी|छेद"),
     "yellow": ("yellow|yellowing|peele|pasupu", "పసుపు|పస్పు|పచ్చగా మారి", "पील"),
     "wilt": ("wilt|wilting|drooping|dying|murjha", "వాడి", "मुरझ"),
-    "drying": ("drying out|drying leaves|leaves are drying", "ఎండిపో|ఎండిపై|ఎండుతున్న", "सूख"),
+    "drying": ("drying|dried up|drying out|sookh", "ఎండిపో|ఎండిపై|ఎండుతున్న", "सूख"),
     "curl": ("curl|curling|curled", "ముడుచు|ముడత", "मुड़|सिकुड़"),
     "rot": ("rot|rotting|mould|mold", "కుళ్ళు|కుళ్లు", "सड़|फफूंद"),
 }

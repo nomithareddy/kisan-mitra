@@ -8,7 +8,7 @@
 .weather-actions input { min-width: 0; width: min(48vw, 230px); padding: 8px; border: 1px solid var(--border-strong); border-radius: 8px; }
 .weather-results p { margin: 8px 0; }
 .weather-results ul { list-style: none; padding: 0; }
-.weather-results li { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0; }
+.weather-results li { display: grid; grid-template-columns: 6.5em 4.5em 1fr; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
 .history-entry { display: flex; align-items: center; gap: 8px; }
 .history-entry .history-row { flex: 1; min-width: 0; }
 .history-crop { display: block; color: var(--green-dark); }

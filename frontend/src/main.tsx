@@ -16,6 +16,42 @@ type Forecast = {
   forecast: {date: string; temp: number; chance: number; rain: number}[];
 };
 type InstallEvent = Event & {prompt(): Promise<void>};
+
+const OPEN_METEO = "https://api.open-meteo.com/v1/forecast";
+const GEOCODE = "https://geocoding-api.open-meteo.com/v1/search";
+
+// The server can be rate limited by a free weather API on shared hosting.
+// The farmer's own connection usually still works, so ask Open-Meteo directly.
+async function browserForecast(query: Record<string, string>, language: Language, signal: AbortSignal): Promise<Forecast> {
+  let {latitude, longitude} = query;
+  let place: string | null = null;
+  if (!latitude) {
+    const geo = await fetch(`${GEOCODE}?${new URLSearchParams({name: query.place, count: "1", language, countryCode: "IN"})}`, {signal});
+    const match = (await geo.json())?.results?.[0];
+    if (!match) throw new Error("Unknown place");
+    ({latitude, longitude} = {latitude: String(match.latitude), longitude: String(match.longitude)});
+    place = [match.name, match.admin1].filter(Boolean).join(", ");
+  }
+  const res = await fetch(`${OPEN_METEO}?${new URLSearchParams({
+    latitude, longitude, timezone: "Asia/Kolkata", forecast_days: "3",
+    current: "temperature_2m,relative_humidity_2m,wind_speed_10m",
+    daily: "temperature_2m_max,precipitation_probability_max,precipitation_sum",
+  })}`, {signal});
+  if (!res.ok) throw new Error("Unavailable");
+  const {current, daily} = await res.json();
+  return {
+    place, source: "https://open-meteo.com/",
+    current: {temperature: current.temperature_2m, humidity: current.relative_humidity_2m,
+      wind: current.wind_speed_10m, time: current.time},
+    forecast: daily.time.map((date: string, i: number) => ({date, temp: daily.temperature_2m_max[i],
+      chance: daily.precipitation_probability_max[i], rain: daily.precipitation_sum[i]})),
+  };
+}
+
+function sourceName(url: string) {
+  return url.includes("met.no") ? "MET Norway" : "Open-Meteo";
+}
+
 function Weather({language}: {language: Language}) {
   const copy = labels[language];
   const [place, setPlace] = useState("");
@@ -41,9 +77,16 @@ function Weather({language}: {language: Language}) {
     setError(undefined);
     setForecast(undefined);
     try {
-      const res = await fetch(`/api/weather?${new URLSearchParams({...query, language})}`, {signal: active.signal});
-      if (!res.ok) throw new Error("Unavailable");
-      setForecast(await res.json());
+      let result: Forecast;
+      try {
+        const res = await fetch(`/api/weather?${new URLSearchParams({...query, language})}`, {signal: active.signal});
+        if (!res.ok) throw new Error("Unavailable");
+        result = await res.json();
+      } catch (error) {
+        if (active.signal.aborted) throw error;
+        result = await browserForecast(query, language, active.signal);
+      }
+      if (!active.signal.aborted) setForecast(result);
     } catch {
       if (!active.signal.aborted) setError("weatherError");
     } finally {
@@ -95,7 +138,7 @@ function Weather({language}: {language: Language}) {
         <span>{day.temp} °C</span><span>{copy.rain} {day.chance}% · {day.rain} mm</span>
       </li>)}</ul>
       <p>{forecast.forecast[0]?.chance >= 50 ? copy.rainTip : copy.dryTip}</p>
-      <a href={forecast.source} target="_blank" rel="noreferrer">Open-Meteo</a>
+      <a href={forecast.source} target="_blank" rel="noreferrer">{sourceName(forecast.source)}</a>
     </div>}
   </section>;
 }

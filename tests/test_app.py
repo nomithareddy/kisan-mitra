@@ -396,3 +396,46 @@ def test_ai_assessment_uses_safe_actions_and_rejects_dosage(tmp_path):
                 answer = client.post("/api/chat", json=question).json()["messages"][-1]
                 assert answer["mode"] == "fallback"
                 assert "20 ml" not in answer["text"]
+
+
+def test_weather_falls_back_to_met_norway_and_caches():
+    from app import services
+
+    met = {"properties": {"timeseries": [
+        {"time": "2026-12-13T03:00:00Z", "data": {
+            "instant": {"details": {"air_temperature": 26.0, "relative_humidity": 70, "wind_speed": 3.0}},
+            "next_1_hours": {"details": {"precipitation_amount": 1.5, "probability_of_precipitation": 60}}}},
+        {"time": "2026-12-13T04:00:00Z", "data": {
+            "instant": {"details": {"air_temperature": 30.4, "relative_humidity": 60, "wind_speed": 2.0}},
+            "next_1_hours": {"details": {"precipitation_amount": 0.5, "probability_of_precipitation": 40}}}},
+        {"time": "2026-12-14T00:00:00Z", "data": {
+            "instant": {"details": {"air_temperature": 24.0, "relative_humidity": 80, "wind_speed": 1.0}},
+            "next_6_hours": {"details": {"precipitation_amount": 3.0, "probability_of_precipitation": 75}}}},
+    ]}}
+    calls = []
+
+    def upstream(url, **params):
+        calls.append(url)
+        return met if url == services.MET_FORECAST else {}
+
+    services._forecasts.clear()
+    with patch.dict("os.environ", {"FARM_WEATHER": "1"}), patch("app.services.fetch_json", side_effect=upstream):
+        today = services.weather("Guntur", "en")
+        assert today == {"place": "Guntur, Andhra Pradesh", "date": "2026-12-13", "temp": 30, "chance": 60, "rain": 2.0}
+        summary = services.weather_summary("గుంటూరు", "te")
+        assert summary["source"] == "https://www.met.no/en"
+        assert summary["current"]["wind"] == 10.8
+        assert summary["forecast"][1] == {"date": "2026-12-14", "temp": 24.0, "chance": 75, "rain": 3.0}
+    # Known district needs no geocoding, and the second lookup is served from cache.
+    assert services.GEOCODE not in calls
+    assert calls == [services.FORECAST, services.MET_FORECAST]
+    services._forecasts.clear()
+
+
+def test_weather_unavailable_when_all_providers_fail():
+    from app import services
+
+    services._forecasts.clear()
+    with patch.dict("os.environ", {"FARM_WEATHER": "1"}), patch("app.services.fetch_json", return_value={}):
+        assert services.weather_summary("Warangal", "en") is None
+        assert services.weather("Warangal", "en") is None

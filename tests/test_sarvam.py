@@ -35,7 +35,7 @@ def client(tmp_path, monkeypatch):
 def test_sarvam_synthesizes_a_localized_reply(client, monkeypatch, code, locale, voice, text):
     def upstream(request, *, timeout):
         assert request.full_url == "https://api.sarvam.ai/text-to-speech"
-        assert request.get_method() == "POST" and timeout == 6
+        assert request.get_method() == "POST" and timeout == 15
         assert request.get_header("Api-subscription-key") == "tts-contract-test-key"
         assert json.loads(request.data) == {
             "text": text, "language_code": locale, "model": "bulbul:v4-flash", "speaker": voice,

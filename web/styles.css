@@ -120,6 +120,7 @@ svg { flex: none; vertical-align: middle; }
 .empty { color: var(--muted); padding: 24px 0; line-height: 1.6; }
 footer { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; padding: 19px 0 24px; }
 footer .clear { padding: 5px 0; }
+footer.mode-note { justify-content: center; padding: 14px 0 24px; font-size: 12px; }
 dialog { padding: 23px; width: min(460px, calc(100% - 30px)); max-height: calc(100% - 30px); border: 1px solid var(--line); border-radius: 17px; color: var(--ink); box-shadow: 0 16px 55px #102d2460; }
 dialog::backdrop { background: #10281f8c; }
 .dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

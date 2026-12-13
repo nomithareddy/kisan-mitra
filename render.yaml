@@ -12,3 +12,8 @@ services:
         value: demo
       - key: FORWARDED_ALLOW_IPS
         value: "*"
+      # Human-like Sarvam reply voice. Add the key in the Render dashboard; it stays out of git.
+      - key: TTS_PROVIDER
+        value: sarvam
+      - key: SARVAM_API_KEY
+        sync: false

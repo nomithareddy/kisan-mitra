@@ -312,11 +312,12 @@ public final class MainActivity extends Activity {
             else request.deny();
         }
         if (code == SPEECH_PERMISSION && pendingSpeechLocale != null) {
-            String locale = pendingSpeechLocale;
-            pendingSpeechLocale = null;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startSpeech(locale);
-            } else sendSpeech(null, "permission");
+                startPendingSpeech();
+            } else {
+                pendingSpeechLocale = null;
+                sendSpeech(null, "permission");
+            }
         }
     }
 
@@ -347,13 +348,21 @@ public final class MainActivity extends Activity {
             releaseRecognizer();
         } else if (recognizer == null && pendingSpeechLocale == null
                 && ("te-IN".equals(raw) || "hi-IN".equals(raw) || "en-IN".equals(raw))) {
+            pendingSpeechLocale = raw;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startSpeech(raw);
+                startPendingSpeech();
             } else {
-                pendingSpeechLocale = raw;
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, SPEECH_PERMISSION);
             }
         }
+    }
+
+    private void startPendingSpeech() {
+        if (pendingSpeechLocale == null || !hasWindowFocus()
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        String locale = pendingSpeechLocale;
+        pendingSpeechLocale = null;
+        startSpeech(locale);
     }
 
     private void startSpeech(String locale) {
@@ -393,7 +402,8 @@ public final class MainActivity extends Activity {
                             reason = "noSpeech";
                             break;
                         case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                            reason = "permission";
+                            reason = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    ? "voiceUnavailable" : "permission";
                             break;
                         default:
                             reason = "voiceUnavailable";
@@ -459,6 +469,11 @@ public final class MainActivity extends Activity {
             picker.onReceiveValue(result);
             picker = null;
         }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) startPendingSpeech();
     }
 
     @Override protected void onPause() {
