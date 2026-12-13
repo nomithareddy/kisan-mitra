@@ -99,7 +99,7 @@ def met_norway_forecast(latitude, longitude):
     payload = fetch_json(MET_FORECAST, lat=round(latitude, 4), lon=round(longitude, 4))
     try:
         series = payload["properties"]["timeseries"]
-        days, covered = {}, None
+        days, covered, has_chance = {}, None, False
         for entry in series:
             moment = datetime.fromisoformat(entry["time"].replace("Z", "+00:00"))
             data = entry["data"]
@@ -113,12 +113,15 @@ def met_norway_forecast(latitude, longitude):
                 continue
             details = window.get("details", {})
             day["rain"] += details.get("precipitation_amount", 0) or 0
-            day["chance"] = max(day["chance"], details.get("probability_of_precipitation", 0) or 0)
+            if details.get("probability_of_precipitation") is not None:
+                has_chance = True
+                day["chance"] = max(day["chance"], details["probability_of_precipitation"])
             covered = moment + timedelta(hours=hours)
         first = series[0]
         now = first["data"]["instant"]["details"]
         start = datetime.fromisoformat(first["time"].replace("Z", "+00:00")).astimezone(IST)
-        forecast = [{"date": date, "temp": round(day["temp"], 1), "chance": round(day["chance"]),
+        # MET Norway gives no precipitation probability outside some regions; report the amount only.
+        forecast = [{"date": date, "temp": round(day["temp"], 1), "chance": round(day["chance"]) if has_chance else None,
                      "rain": round(day["rain"], 1)}
                     for date, day in sorted(days.items()) if day["temp"] is not None][:3]
         if not forecast:
@@ -161,8 +164,9 @@ def weather(place, language, tomorrow=False):
     try:
         day = result["forecast"][i]
         return {"place": ", ".join(filter(None, (match["name"], match.get("admin1")))),
-                "date": day["date"], "temp": round(day["temp"]), "chance": int(day["chance"]),
-                "rain": round(day["rain"], 1)}
+                "date": day["date"], "temp": round(day["temp"]),
+                "chance": None if day["chance"] is None else int(day["chance"]),
+                "rain": round(day["rain"], 1), "source": result["source"]}
     except (KeyError, IndexError, TypeError):
         return None
 

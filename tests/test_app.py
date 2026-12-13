@@ -421,7 +421,8 @@ def test_weather_falls_back_to_met_norway_and_caches():
     services._forecasts.clear()
     with patch.dict("os.environ", {"FARM_WEATHER": "1"}), patch("app.services.fetch_json", side_effect=upstream):
         today = services.weather("Guntur", "en")
-        assert today == {"place": "Guntur, Andhra Pradesh", "date": "2026-12-13", "temp": 30, "chance": 60, "rain": 2.0}
+        assert today == {"place": "Guntur, Andhra Pradesh", "date": "2026-12-13", "temp": 30, "chance": 60, "rain": 2.0,
+                         "source": "https://www.met.no/en"}
         summary = services.weather_summary("గుంటూరు", "te")
         assert summary["source"] == "https://www.met.no/en"
         assert summary["current"]["wind"] == 10.8
@@ -439,3 +440,24 @@ def test_weather_unavailable_when_all_providers_fail():
     with patch.dict("os.environ", {"FARM_WEATHER": "1"}), patch("app.services.fetch_json", return_value={}):
         assert services.weather_summary("Warangal", "en") is None
         assert services.weather("Warangal", "en") is None
+
+
+def test_met_norway_without_probability_reports_amount_only(tmp_path):
+    from app import services
+
+    met = {"properties": {"timeseries": [
+        {"time": "2026-12-13T06:00:00Z", "data": {
+            "instant": {"details": {"air_temperature": 23.6, "relative_humidity": 70, "wind_speed": 2.0}},
+            "next_1_hours": {"details": {"precipitation_amount": 0.5}}}},
+    ]}}
+    services._forecasts.clear()
+    upstream = lambda url, **params: met if url == services.MET_FORECAST else {}
+    with patch.dict("os.environ", {"FARM_WEATHER": "1"}), patch("app.services.fetch_json", side_effect=upstream):
+        day = services.weather("Patna", "en")
+        assert day["chance"] is None and day["rain"] == 0.5
+        with TestClient(create_app(Store(tmp_path))) as client:
+            answer = client.post("/api/chat", json={"text": "What is the weather in Patna?"}).json()["messages"][-1]
+            assert "0.5 millimetres of rain expected" in answer["text"]
+            assert "percent" not in answer["text"]
+            assert answer["links"][0]["label"] == "MET Norway"
+    services._forecasts.clear()

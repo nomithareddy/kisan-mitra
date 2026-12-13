@@ -13,7 +13,7 @@ type Forecast = {
   place: string | null;
   source: string;
   current: {temperature: number; humidity: number; wind: number; time: string};
-  forecast: {date: string; temp: number; chance: number; rain: number}[];
+  forecast: {date: string; temp: number; chance: number | null; rain: number}[];
 };
 type InstallEvent = Event & {prompt(): Promise<void>};
 
@@ -135,9 +135,9 @@ function Weather({language}: {language: Language}) {
       <p>{copy.humidity} {forecast.current.humidity}% · {copy.wind} {forecast.current.wind} km/h</p>
       <ul>{forecast.forecast.map(day => <li key={day.date}>
         <time dateTime={day.date}>{new Intl.DateTimeFormat(language, {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}).format(new Date(day.date))}</time>
-        <span>{day.temp} °C</span><span>{copy.rain} {day.chance}% · {day.rain} mm</span>
+        <span>{day.temp} °C</span><span>{day.chance == null ? `${copy.rainAmount} ${day.rain} mm` : `${copy.rain} ${day.chance}% · ${day.rain} mm`}</span>
       </li>)}</ul>
-      <p>{forecast.forecast[0]?.chance >= 50 ? copy.rainTip : copy.dryTip}</p>
+      <p>{(forecast.forecast[0]?.chance ?? 0) >= 50 || (forecast.forecast[0]?.rain ?? 0) >= 2 ? copy.rainTip : copy.dryTip}</p>
       <a href={forecast.source} target="_blank" rel="noreferrer">{sourceName(forecast.source)}</a>
     </div>}
   </section>;

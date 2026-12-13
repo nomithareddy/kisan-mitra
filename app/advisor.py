@@ -198,8 +198,12 @@ def advise(previous, original, language, evidence=None, topic=None):
         links = [(content.WEATHER, "Open-Meteo")]
         if not forecast:
             return ask("location", "weather_unavailable", links=links)
-        tip = "rain_tip" if forecast["chance"] >= 50 or forecast["rain"] >= 2 else "dry_tip"
-        return reply(language, "weather", links=links, tip=content.say(tip, language), **forecast), state
+        if "met.no" in forecast.get("source", ""):
+            links = [(forecast["source"], "MET Norway")]
+        chance = forecast["chance"]
+        tip = "rain_tip" if (chance or 0) >= 50 or forecast["rain"] >= 2 else "dry_tip"
+        key = "weather" if chance is not None else "weather_amount"
+        return reply(language, key, links=links, tip=content.say(tip, language), **forecast), state
 
     if intent == "market":
         market_crop = (crops[0] if crops else state.get("market_crop")) or state.get("crop")
