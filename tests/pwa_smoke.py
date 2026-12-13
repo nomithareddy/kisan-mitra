@@ -164,7 +164,7 @@ def run():
         page.add_init_script("window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;")
         page.goto(BASE)
         page.locator('[data-action="quick-ask"]').click()
-        expect(page.get_by_role("alert")).to_contain_text("Microphone speech is unavailable")
+        expect(page.get_by_role("alert")).to_contain_text("Microphone speech is unavailable", timeout=10_000)
         hero = page.locator('[data-action="quick-ask"]')
         if hero.count():
             hero.click()

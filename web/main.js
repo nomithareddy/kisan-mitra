@@ -53,6 +53,12 @@ let audioReady = false;
 let welcomePending = true;
 let voiceTimer;
 let quietTurns = 0;
+// Hands-free: after a spoken reply, wait briefly before reopening the microphone, and retry
+// transient recognizer failures (Android reports "busy" or "client" errors on a quick restart).
+const LISTEN_AFTER_SPEECH_MS = 350;
+const MAX_VOICE_RETRIES = 3;
+let voiceRetries = 0;
+let voiceCooldownUntil = 0;
 let farmTool = null;
 let homePlan = null;
 const t = key => copy[state.lang][key] || profileCopy[state.lang][key] || farmToolCopy[state.lang][key] || key;
@@ -94,8 +100,14 @@ function recognitionProvider(languagePicker = false) {
 }
 
 function speaking(value) {
+  const finished = state.speaking && !value;
   state.speaking = value;
+  if (finished) holdVoice(LISTEN_AFTER_SPEECH_MS);
   updateStatus();
+}
+function holdVoice(ms) {
+  voiceCooldownUntil = Math.max(voiceCooldownUntil, performance.now() + ms);
+  setTimeout(() => scheduleVoice(), ms + 20);
 }
 function showError(key, aloud = false) {
   state.error = t(key) === key ? "error" : key;
@@ -524,7 +536,7 @@ function editingText() {
 
 function voiceTarget() {
   if (!voiceReady || !audioReady || !handsFree || voiceIdle || document.hidden || state.busy || state.recording ||
-      state.preparing || speech.playing || editingText()) return null;
+      state.preparing || speech.playing || editingText() || performance.now() < voiceCooldownUntil) return null;
   if (state.modal === "language") return "language";
   if (state.modal === "profile" && profileFlow && !["loading", "unavailable"].includes(profileFlow.step)) {
     return "profile";
@@ -582,6 +594,8 @@ function pauseVoice() {
 function resumeVoice() {
   handsFree ??= {};
   quietTurns = 0;
+  voiceRetries = 0;
+  voiceCooldownUntil = 0;
   resetFeedback();
   unlockVoice();
 }
@@ -803,6 +817,7 @@ async function record(languagePicker = false) {
     state.preparing = false;
     state.interim = result.text || "";
     updateStatus();
+    voiceRetries = 0;
     if (!result.text) return retryQuietTurn();
     quietTurns = 0;
     if (farm) {
@@ -825,6 +840,15 @@ async function record(languagePicker = false) {
     state.recording = false;
     state.preparing = false;
     if (error.message === "noSpeech") return retryQuietTurn();
+    if (handsFree && !["permission", "cancelled"].includes(error.message) && error.name !== "AbortError"
+        && voiceRetries < MAX_VOICE_RETRIES) {
+      // A busy or briefly unavailable recognizer usually works a moment later: keep hands-free on.
+      voiceRetries++;
+      updateStatus();
+      holdVoice(600 * voiceRetries);
+      return;
+    }
+    voiceRetries = 0;
     pauseVoice();
     if (error.name !== "AbortError" && error.message !== "cancelled") showError(error.message, true);
   }
